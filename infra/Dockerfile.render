@@ -18,5 +18,7 @@ COPY packages ./packages
 COPY apps/api ./apps/api
 COPY scripts ./scripts
 RUN uv sync --frozen --no-dev --all-packages && mkdir -p /data
+# Price the unchanged synthetic replay before Render's startup probe begins.
+RUN .venv/bin/python -c "from pathlib import Path; from guardian_api.catalog import Catalog; Catalog().prepare(Path('/data/replay-cache'))"
 COPY --from=web /build/dist ./web
 CMD ["sh", "-c", "sh scripts/bootstrap_recorded_demo.sh >/tmp/guardian-recorded-data.log 2>&1 & exec .venv/bin/uvicorn guardian_api.web_runtime:app --host 0.0.0.0 --port \"${PORT:-10000}\""]
