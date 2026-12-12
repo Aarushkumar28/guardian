@@ -1,11 +1,6 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  marketplace,
-  type BacktestConfig,
-  type BookFit,
-} from "../api/marketplace";
-import {
   botApi,
   type BotConfig,
   type Condition,
@@ -29,7 +24,7 @@ type Candidate = {
 };
 type Review = {
   candidate: Candidate;
-  fit: BookFit;
+  fit: Awaited<ReturnType<typeof experience.fit>>;
   capital: number;
   key: string;
   resume: boolean;
@@ -74,21 +69,14 @@ function Activate({
       const candidate = await prepare();
       const resume = frame.data?.state === "playing";
       await experience.control("pause");
-      const fit = candidate.version
-        ? await botApi.fit(candidate.id, candidate.version, capital)
-        : await marketplace.fit({
-            strategy_id: candidate.id,
-            allocated_capital: capital,
-            config: candidate.config as BacktestConfig,
-          });
+      const fit = await experience.fit({
+        strategy_id: candidate.id,
+        version: candidate.version,
+        capital,
+        config: candidate.config,
+      });
       const r = { candidate, fit, capital, key: crypto.randomUUID(), resume };
       setReview(r);
-      if (
-        !frame.data?.instances.length &&
-        fit.status === "estimated" &&
-        fit.can_reserve
-      )
-        await confirm(r);
     } catch (e) {
       setError(e);
     } finally {
@@ -105,6 +93,83 @@ function Activate({
               ? `Estimated two-day tail loss ${cash(review.fit.es_before)} → ${cash(review.fit.es_after)} at target exposure.`
               : `Estimate unavailable · ${review.fit.status.replaceAll("_", " ")}.`}
           </p>
+          {review.fit.status === "estimated" && review.fit.composition && (
+            <div className="g-two">
+              {Object.entries(review.fit.composition).map(([label, assets]) => {
+                const gross = Object.values(assets).reduce(
+                  (sum, v) => sum + Math.abs(v),
+                  0,
+                );
+                const btc = gross ? Math.abs(assets.BTCUSD ?? 0) / gross : 0;
+                return (
+                  <div key={label}>
+                    <strong>
+                      {label === "current"
+                        ? "Current exposure"
+                        : "If target entry fills"}
+                    </strong>
+                    <div
+                      className="exposure-ring g-fit-ring"
+                      style={{
+                        background: gross
+                          ? `conic-gradient(#008b78 0 ${btc}turn,#609ff5 ${btc}turn 1turn)`
+                          : undefined,
+                      }}
+                    >
+                      <div>{cash(gross)}</div>
+                    </div>
+                    <small>
+                      {Object.entries(assets)
+                        .map(
+                          ([symbol, value]) =>
+                            `${assetName(symbol)} ${gross ? pct(Math.abs(value) / gross) : "—"} · ${cash(value)} net`,
+                        )
+                        .join(" / ") || "Flat"}
+                    </small>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          {review.fit.status === "estimated" && (
+            <p>
+              The preview assumes a target-sized long entry. Activation starts
+              rule evaluation.
+            </p>
+          )}
+          {review.fit.hourly_volatility?.after != null && (
+            <p>
+              Historical hourly volatility{" "}
+              {review.fit.hourly_volatility.before == null
+                ? "—"
+                : pct(review.fit.hourly_volatility.before)}{" "}
+              → {pct(review.fit.hourly_volatility.after)} ·{" "}
+              {review.fit.hourly_volatility.count} hours. Strategies only, with
+              unallocated capital held as cash.
+            </p>
+          )}
+          {review.fit.status === "estimated" && review.fit.stress && (
+            <details>
+              <summary>Stress scenarios</summary>
+              {review.fit.stress.map((row) => (
+                <p key={row.label}>
+                  {row.label} · {cash(row.pnl_before)} → {cash(row.pnl_after)}{" "}
+                  P&L
+                </p>
+              ))}
+            </details>
+          )}
+          {!!review.fit.historical_relationships?.length && (
+            <details>
+              <summary>Historical relationships</summary>
+              {review.fit.historical_relationships.map((r, i) => (
+                <p key={r.name + i}>
+                  {r.name} · {r.value?.toFixed(2) ?? "Unavailable"} · {r.count}{" "}
+                  paired hourly backtest returns
+                </p>
+              ))}
+            </details>
+          )}
           {!review.fit.can_reserve && (
             <p>Allocation exceeds available paper capital.</p>
           )}
@@ -138,10 +203,32 @@ function Activate({
             ? "Activate paper strategy"
             : frame.data?.instances.length
               ? "Pause & preview with Guardian"
-              : "Activate paper strategy"}
+              : "Preview paper strategy"}
       </button>
       <ActionError error={error} />
     </div>
+  );
+}
+function CapitalSlider({
+  value,
+  onChange,
+}: {
+  value: number;
+  onChange: (value: number) => void;
+}) {
+  const available = useFrame().data?.account.unallocated ?? 0;
+  const max = Math.max(1, Math.floor(available));
+  return (
+    <label>
+      Adjust capital · {cash(available)} available
+      <input
+        type="range"
+        min="1"
+        max={max}
+        value={Math.min(value || 1, max)}
+        onChange={(e) => onChange(e.target.valueAsNumber)}
+      />
+    </label>
   );
 }
 function ListingDetail({
@@ -175,6 +262,7 @@ function ListingDetail({
           onChange={(e) => setCapital(e.target.valueAsNumber)}
         />
       </label>
+      <CapitalSlider value={capital} onChange={setCapital} />
       <details>
         <summary>Advanced parameters</summary>
         <div className="controls-grid">
@@ -494,6 +582,15 @@ export function BotStudio({
               }
             />
           </label>
+          <CapitalSlider
+            value={config.execution.initial_capital}
+            onChange={(value) =>
+              edit({
+                ...config,
+                execution: { ...config.execution, initial_capital: value },
+              })
+            }
+          />
           <Activate
             key={JSON.stringify(config)}
             capital={config.execution.initial_capital}

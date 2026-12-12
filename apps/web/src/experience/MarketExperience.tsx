@@ -6,7 +6,8 @@ import { PaperTrade } from "../screens/PaperTrade";
 import { ActionError } from "../components/DeskUI";
 import { MarketCanvas } from "./MarketCanvas";
 import { BotStudio, StrategyShelf } from "./Strategies";
-import { GuardianBook, StrategyBook } from "./Book";
+import { StrategyBook } from "./Book";
+import { GuardianBook } from "./GuardianBook";
 import { experience, useFrame, type Page } from "./api";
 import "./experience.css";
 const pages: Page[] = [

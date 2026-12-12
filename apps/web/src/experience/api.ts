@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { request } from "../api/client";
-import type { PaperAccount, PaperInstance } from "../api/paper";
-import type { BacktestConfig } from "../api/marketplace";
+import type { PaperAccount, PaperInstance, PaperRisk } from "../api/paper";
+import type { BacktestConfig, BookFit } from "../api/marketplace";
 
 export type Page =
   "Markets" | "Marketplace" | "Build a bot" | "My strategies" | "Guardian";
@@ -45,11 +45,16 @@ export type Listing = {
   spark: { equity: number }[];
   return: number;
 };
+export type ReductionKind = "trim" | "close";
 export type Cut = {
+  kind: ReductionKind;
   snapshot_id: string;
   before: number;
   after: number;
   cuts: Record<string, number>;
+  gross_before: number;
+  gross_after: number;
+  estimated_cost: number;
 };
 export const experience = {
   frame: (signal?: AbortSignal) =>
@@ -57,15 +62,60 @@ export const experience = {
   control: (action: "play" | "pause" | "speed", speed?: number) =>
     request("/experience/control", { action, speed }),
   catalog: () => request<{ items: Listing[] }>("/experience/catalog"),
-  relationships: () =>
+  guardian: () => request<GuardianSnapshot>("/experience/guardian"),
+  relationships: (
+    method = "pearson",
+    window = 30,
+    left?: string,
+    right?: string,
+  ) =>
+    request<Relationships>(
+      "/experience/relationships?" +
+        new URLSearchParams({
+          method,
+          window: String(window),
+          ...(left && right ? { left, right } : {}),
+        }),
+    ),
+  shock: (symbol: string, move: number) =>
     request<{
-      pairs: {
-        left: string;
-        right: string;
-        value: number | null;
-        count: number;
-      }[];
-    }>("/experience/relationships"),
+      pnl: number;
+      rows: Record<string, number>;
+      budget: number;
+      exposure: number;
+      remaining_equity: number;
+    }>(
+      "/experience/shock?" +
+        new URLSearchParams({ symbol, move: String(move) }),
+    ),
+  shockPresets: () =>
+    request<{ presets: Record<string, [number, number]> }>(
+      "/experience/shock-presets",
+    ),
+  fit: (body: {
+    strategy_id: string;
+    version?: string;
+    capital: number;
+    config: Record<string, number>;
+  }) =>
+    request<
+      BookFit & {
+        composition?: {
+          current: Record<string, number>;
+          proposed: Record<string, number>;
+        };
+        hourly_volatility?: {
+          before: number | null;
+          after: number | null;
+          count: number;
+        };
+        historical_relationships?: {
+          name: string;
+          value: number | null;
+          count: number;
+        }[];
+      }
+    >("/experience/fit", body),
   activate: (body: {
     strategy_id: string;
     version?: string;
@@ -74,11 +124,19 @@ export const experience = {
     request_id: string;
     snapshot_id: string;
   }) => request<PaperInstance>("/experience/activate", body),
-  previewCut: () =>
-    request<{ suggestion: Cut | null }>("/experience/reduction/preview", {}),
-  approveCut: (snapshot_id: string) =>
+  historicalStress: (day: number) =>
+    request<{ rows: Record<string, number | null> }>(
+      `/experience/historical-stress?day=${day}`,
+    ),
+  previewCut: (kind: ReductionKind) =>
+    request<{ suggestion: Cut | null }>(
+      `/experience/reduction/preview?kind=${kind}`,
+      {},
+    ),
+  approveCut: (snapshot_id: string, kind: ReductionKind) =>
     request<{ fills: unknown[] }>("/experience/reduction/approve", {
       snapshot_id,
+      kind,
     }),
 };
 export function useFrame() {
@@ -104,3 +162,27 @@ export const pct = (n: number) =>
 export const clock = (ts: number) =>
   new Date(ts * 1000).toISOString().slice(11, 16);
 export const assetName = (symbol: string) => symbol.replace(/USD$/, "");
+
+export type GuardianSnapshot = PaperRisk & {
+  down_shocks: Record<string, number>;
+  instances: PaperInstance[];
+  names: Record<string, string>;
+  curve: { ts: number; equity: number; drawdown: number }[];
+  events: { ts: number; id: string; strategy: string; description: string }[];
+};
+export type Relationship = {
+  left: string;
+  right: string;
+  value: number | null;
+  count: number;
+  reason: string | null;
+  equity?: { ts: number; left: number; right: number }[];
+  rolling?: [number, number | null][];
+};
+export type Relationships = {
+  pairs: Relationship[];
+  start: number;
+  end: number;
+  method: string;
+  window: number;
+};
