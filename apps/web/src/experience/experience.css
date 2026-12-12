@@ -1,0 +1,652 @@
+.experience {
+  --ink: #252d34;
+  --muted: #516068;
+  --panel: #fff;
+  --paper: #fff;
+  --wash: #f2f5f5;
+  --line: #d5d7d9;
+  --blue: #2863a0;
+  --positive: #067861;
+  --negative: #ab3f53;
+  color: var(--ink);
+  background: #fff;
+  font-family:
+    "Inter",
+    ui-sans-serif,
+    -apple-system,
+    BlinkMacSystemFont,
+    sans-serif;
+  min-height: 100vh;
+  line-height: 1.45;
+}
+.experience button,
+.experience select {
+  border-radius: 30px;
+  background: white;
+  color: var(--ink);
+  border: 1px solid #c6cdd0;
+  min-height: 36px;
+  padding: 0.45rem 0.9rem;
+}
+.experience button:hover {
+  background: #eaf3fc;
+  transform: translateY(-1px);
+}
+.experience button:focus-visible,
+.experience select:focus-visible {
+  outline: 3px solid #609ff5;
+}
+.experience button.action,
+.choice button {
+  background: #252d34;
+  color: white;
+  border-color: #252d34;
+}
+.experience input {
+  border-radius: 0.6rem;
+}
+.experience details {
+  margin-top: 1.4rem;
+}
+.experience summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.experience .panel {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 1.2rem;
+  padding: 1.25rem;
+}
+.experience h1,
+.experience h2,
+.experience h3,
+.experience p {
+  margin: 0;
+}
+.experience small,
+.experience time {
+  color: var(--muted);
+}
+.experience header,
+.experience footer,
+.experience main {
+  max-width: 1360px;
+  margin: auto;
+  padding-inline: clamp(1rem, 4vw, 4rem);
+}
+.experience header,
+.experience footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.experience header {
+  padding-block: 1.35rem;
+}
+.experience .wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0;
+  border: 0;
+  font-size: 1.55rem;
+  font-weight: 790;
+  letter-spacing: -0.07em;
+}
+.wordmark i {
+  height: 1.25rem;
+  width: 1.15rem;
+  background: #00a68a;
+  clip-path: polygon(0 0, 100% 0, 100% 60%, 50% 100%, 0 60%);
+}
+.experience nav {
+  background: #252d34;
+  border-radius: 4rem;
+  display: flex;
+  padding: 0.25rem;
+  gap: 0.1rem;
+}
+.experience nav button {
+  color: #e7edef;
+  background: transparent;
+  border: 0;
+}
+.experience nav button[aria-current="page"] {
+  background: white;
+  color: #252d34;
+}
+.experience nav button:hover {
+  color: white;
+  background: #445259;
+}
+.experience .desk-switch {
+  font-size: 0.8rem;
+}
+.experience footer {
+  padding-block: 2rem;
+  border-top: 1px solid #e6eaec;
+  margin-top: 3rem;
+  flex-wrap: wrap;
+  font-size: 0.82rem;
+}
+.experience main {
+  min-height: 72vh;
+}
+.transport {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin: 0.9rem 0 1.6rem;
+  font-size: 0.82rem;
+}
+.transport time {
+  font-variant-numeric: tabular-nums;
+  margin-right: auto;
+}
+.source-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  border-radius: 2rem;
+  background: #e8f5f2;
+  padding: 0.4rem 0.75rem;
+  font-weight: 650;
+}
+.source-tag i {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: #008970;
+  box-shadow: 0 0 0 3px #b8e5d9;
+}
+.experience h1 {
+  font-size: clamp(2.8rem, 5.6vw, 5.7rem);
+  letter-spacing: -0.075em;
+  line-height: 0.99;
+  font-weight: 580;
+  margin: 1.4rem 0 2rem;
+  animation: reveal 0.4s both;
+}
+.experience h1 em {
+  font-style: normal;
+  color: #3779c4;
+}
+.experience h2 {
+  font-weight: 640;
+  letter-spacing: -0.05em;
+  font-size: clamp(1.35rem, 2.4vw, 2.4rem);
+  line-height: 1.08;
+}
+.experience h3 {
+  font-size: 1.18rem;
+  font-weight: 660;
+  line-height: 1.2;
+}
+.experience .market-head {
+  font-size: clamp(2.75rem, 5.2vw, 5rem);
+  margin-bottom: 1.7rem;
+}
+.asset-ribbon {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.8rem;
+}
+.experience .asset-ticket {
+  display: grid;
+  grid-template-columns: 1fr minmax(0, 4.8rem);
+  gap: 0.35rem;
+  text-align: left;
+  border-radius: 1.35rem;
+  padding: 1rem;
+  background: #f5f6f6;
+  border: 1px solid transparent;
+  min-width: 0;
+}
+.experience .asset-ticket[aria-pressed="true"] {
+  background: #eaf3fc;
+  color: var(--ink);
+  border-color: #8dbaf3;
+}
+.asset-ticket > span,
+.asset-ticket > strong {
+  grid-column: 1/-1;
+}
+.asset-ticket > strong {
+  font-size: clamp(1.2rem, 2.2vw, 2.25rem);
+  letter-spacing: -0.055em;
+  font-variant-numeric: tabular-nums;
+}
+.asset-ticket > span small {
+  font-weight: 400;
+}
+.asset-ticket > small {
+  align-self: end;
+  text-align: right;
+  font-size: 0.67rem;
+}
+.tiny-curve {
+  width: 100%;
+  height: 2.2rem;
+  color: #008875;
+}
+.tiny-curve polyline {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.tick-up {
+  animation: up-flash 0.45s;
+}
+.tick-down {
+  animation: down-flash 0.45s;
+}
+.trading-floor,
+.guardian-bento,
+.choice-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2.4fr) minmax(0, 1fr);
+  gap: 1rem;
+  margin-top: 1rem;
+}
+.glass-panel,
+.activity-panel,
+.listed-strategy,
+.setup-card,
+.studio > section,
+.exposure-panel,
+.relationship-panel,
+.mitigation {
+  min-width: 0;
+  border-radius: 1.5rem;
+  background: #f5f6f6;
+  padding: clamp(1rem, 2.4vw, 2rem);
+}
+.glass-panel {
+  background: white;
+  border: 1px solid #d5d7d9;
+}
+.chart-caption,
+.balance-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.chart-caption span,
+.chart-caption small {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.tape-candles {
+  height: clamp(200px, 24vw, 310px);
+  width: 100%;
+  position: relative;
+  overflow: hidden;
+  contain: strict;
+  margin-top: 0.9rem;
+}
+.activity-panel h2 {
+  font-size: 1.3rem;
+}
+.activity-panel p,
+.listed-strategy p,
+.choice p,
+.mitigation p {
+  margin-top: 0.8rem;
+}
+.activity-panel ol,
+.relationship-nodes {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+}
+.activity-panel ol {
+  max-height: 18rem;
+  overflow: auto;
+}
+.activity-panel li {
+  display: grid;
+  padding: 0.55rem 0;
+  border-bottom: 1px solid #d5d7d9;
+  animation: reveal 0.24s;
+}
+.activity-panel li b {
+  text-transform: capitalize;
+}
+.activity-panel li span,
+.activity-panel li small {
+  font-size: 0.77rem;
+}
+.choose-trade {
+  margin: 3rem 0;
+}
+.choice-grid {
+  grid-template-columns: 1.2fr 1fr;
+}
+.choice {
+  position: relative;
+  border-radius: 1.65rem;
+  padding: clamp(1.35rem, 3vw, 2.8rem);
+  overflow: hidden;
+  background: #eaf3fc;
+}
+.build-choice {
+  background: #e8f5f2;
+}
+.choice h3 {
+  font-size: clamp(1.55rem, 3vw, 2.8rem);
+  letter-spacing: -0.055em;
+}
+.choice p {
+  max-width: 24ch;
+}
+.choice button,
+.listed-strategy button,
+.activation > button,
+.mitigation button {
+  margin-top: 1.2rem;
+}
+.sculpture,
+.rule-art {
+  height: 4rem;
+  display: flex;
+  align-items: center;
+  margin-bottom: 1.4rem;
+}
+.sculpture i {
+  width: 3.4rem;
+  height: 3.4rem;
+  display: block;
+  border: 10px ridge #609ff5;
+  border-radius: 47% 55%;
+  transform: rotate(-23deg) skewY(12deg);
+  box-shadow:
+    inset 1px 3px 4px #254a72,
+    2px 3px 7px #a8bdd5;
+  animation: float-ring 5s ease-in-out infinite alternate;
+}
+.sculpture i + i {
+  margin-left: -1.1rem;
+  border-color: #bfc5cc;
+  animation-delay: -2s;
+}
+.sculpture i:last-child {
+  border-color: #00a68a;
+}
+.rule-art i {
+  width: 2.5rem;
+  height: 2.5rem;
+  background: #00a68a;
+  border-radius: 0.65rem;
+  transform: rotate(-8deg);
+  box-shadow: 0 4px 0 #006d5c;
+}
+.rule-art i:last-child {
+  background: #a3c9fb;
+  box-shadow: 0 4px 0 #609ff5;
+}
+.rule-art span {
+  width: 1.5rem;
+  height: 2px;
+  background: #7f9896;
+}
+.strategy-shelf,
+.studio {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr));
+  gap: 1rem;
+}
+.listed-strategy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.55rem;
+  animation: reveal 0.35s;
+}
+.listed-strategy:nth-child(4n + 1),
+.studio > section:first-child,
+.exposure-panel {
+  background: #e8f5f2;
+}
+.listed-strategy:nth-child(4n + 2),
+.studio > section:last-child {
+  background: #eaf3fc;
+}
+.listed-strategy .tiny-curve {
+  height: 5rem;
+  margin: 1rem 0;
+}
+.listed-strategy button {
+  margin-top: auto;
+}
+.setup-card {
+  max-width: 50rem;
+  margin: 1rem 0;
+}
+.setup-card > * + *,
+.studio label,
+.studio details,
+.studio h2 + .segmented,
+.controls-grid {
+  margin-top: 1rem;
+}
+.controls-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+.studio h2 small {
+  display: block;
+  font-size: 0.82rem;
+  margin-bottom: 0.7rem;
+  color: #3e6d80;
+}
+.rule-row {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+  margin-top: 0.8rem;
+}
+.rule-row input {
+  width: 5rem;
+}
+.rule-row b {
+  width: 100%;
+  font-size: 0.8rem;
+}
+.preview-note,
+.cut-review {
+  margin-top: 1rem;
+  padding: 1rem;
+  border-radius: 1rem;
+  background: white;
+}
+.preview-note p,
+.mitigation p {
+  margin: 0.6rem 0;
+}
+.balance-strip {
+  justify-content: flex-start;
+  margin: 1rem 0 1.5rem;
+}
+.balance-strip div {
+  display: grid;
+  padding: 1rem 2rem 1rem 0;
+}
+.balance-strip strong {
+  font-size: 2.1rem;
+  letter-spacing: -0.05em;
+}
+.guardian-bento {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr);
+}
+.exposure-ring {
+  width: min(100%, 15rem);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #d4dfdd;
+  margin: 1.5rem 0;
+}
+.exposure-ring > div {
+  background: #e8f5f2;
+  border-radius: 50%;
+  width: 74%;
+  height: 74%;
+  display: grid;
+  align-content: center;
+  text-align: center;
+}
+.exposure-ring strong {
+  font-size: clamp(1.25rem, 2.3vw, 2.1rem);
+  letter-spacing: -0.06em;
+  font-variant-numeric: tabular-nums;
+}
+.relationship-nodes {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin: 1.2rem 0;
+}
+.relationship-nodes li {
+  position: relative;
+  z-index: 0;
+  border-radius: 1rem;
+  padding: 0.8rem;
+  background: #fff;
+  border: 1px solid #c7d2d5;
+  display: grid;
+  animation: reveal 0.35s;
+}
+.relationship-nodes li + li:before {
+  content: "";
+  width: 1rem;
+  height: 2px;
+  background: #829da6;
+  position: absolute;
+  left: -1rem;
+  top: 50%;
+}
+.relationship-nodes span,
+.pair-row small {
+  font-size: 0.8rem;
+  color: #516068;
+}
+.pair-row {
+  display: flex;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 0.65rem 0;
+  border-bottom: 1px solid #d5d7d9;
+}
+.pair-row b {
+  margin-left: auto;
+}
+.relationship-panel h3 {
+  margin-top: 1.2rem;
+}
+.mitigation {
+  margin-top: 1rem;
+}
+.loss-bars i {
+  display: block;
+  background: #609ff5;
+  height: 12px;
+  border-radius: 10px;
+  animation: grow 0.4s ease-out;
+  transform-origin: left;
+}
+.loss-bars > div + div i {
+  background: #00a68a;
+}
+.loss-bars > div {
+  margin: 0.6rem 0;
+}
+.experience footer a {
+  color: var(--muted);
+}
+@keyframes reveal {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes grow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+@keyframes float-ring {
+  to {
+    transform: translateY(-4px) rotate(-12deg) skewY(9deg);
+  }
+}
+@keyframes up-flash {
+  from {
+    color: #00816a;
+  }
+}
+@keyframes down-flash {
+  from {
+    color: #993a50;
+  }
+}
+@media (max-width: 800px) {
+  .experience header {
+    flex-wrap: wrap;
+    gap: 0.6rem;
+  }
+  .experience nav {
+    order: 3;
+    width: 100%;
+    overflow: auto;
+    justify-content: flex-start;
+  }
+  .experience nav button {
+    white-space: nowrap;
+    font-size: 0.8rem;
+  }
+  .asset-ribbon {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .trading-floor,
+  .guardian-bento {
+    grid-template-columns: 1fr;
+  }
+  .activity-panel ol {
+    max-height: 8rem;
+  }
+  .choice-grid {
+    grid-template-columns: 1fr;
+  }
+  .experience main,
+  .experience header,
+  .experience footer {
+    padding-inline: 1rem;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .experience *,
+  .experience *:before {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

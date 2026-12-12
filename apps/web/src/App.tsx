@@ -14,6 +14,7 @@ import {
   INTELLIGENCE_UI,
   type CompareSeed,
 } from "./api/intelligence";
+import { MarketExperience } from "./experience/MarketExperience";
 import { LiveMarketDashboard } from "./screens/LiveMarketDashboard";
 import { Marketplace } from "./screens/Marketplace";
 import { TradingBot } from "./screens/TradingBot";
@@ -109,6 +110,11 @@ function AlgoCard({
 }
 
 export default function App() {
+  const config = useQuery({queryKey:["paper-demo","config"],queryFn:demoApi.config});
+  return config.data?.market_experience ? <MarketExperience /> : <DeskWorkspace />;
+}
+
+export function DeskWorkspace() {
   const queries = useQueryClient();
   const [selectedScreen, setScreen] =
     useState<(typeof screens)[number] | "Live Market">();

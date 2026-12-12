@@ -783,3 +783,7 @@ India candles. Dashboard charts, BTC/ETH paper execution, strategy reporting
 and Guardian consume the same committed market clock. The public feed smoke
 test reconciled 36 synchronized intervals through 22:35 IST on 12 Dec 2026.
 The existing Render service stays on the recorded demo profile.
+
+### Interactive market experience
+
+Set GUARDIAN_MARKET_EXPERIENCE=true to open the four-asset market, strategy shelf, visual rule builder and Guardian workspace. Give this profile its own GUARDIAN_DB_PATH, GUARDIAN_MARKET_DB_PATH and GUARDIAN_HISTORICAL_PAPER_DB_PATH. Run the API with one worker for one playback clock. The bundled Delta recording runs offline. The UI offers global pause, resume, 1×, 5× and 10× playback. Capital reservations and approved reductions validate the reviewed portfolio and reconcile simulated fills on the shared ledger.

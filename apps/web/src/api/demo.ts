@@ -7,6 +7,7 @@ export type DemoConfig = {
   rate_date: string;
   source: string;
   latest: number | null;
+  market_experience?: boolean;
   live_workspace?: boolean;
   auto_enabled: boolean;
   webhook_enabled: boolean;
