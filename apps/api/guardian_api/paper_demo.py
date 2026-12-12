@@ -131,6 +131,7 @@ def paper_demo_router(paper: PaperDesk, settings: Settings) -> APIRouter:
             "source": settings.usd_inr_source,
             "auto_enabled": settings.paper_demo_auto,
             "live_workspace": settings.live_workspace,
+            "market_experience": settings.market_experience,
             "webhook_enabled": settings.paper_webhook_secret is not None,
             "latest": min(latest) if len(latest) == len(choices) else None,
         }
@@ -155,7 +156,7 @@ def paper_demo_router(paper: PaperDesk, settings: Settings) -> APIRouter:
 
     @routes.post("/open")
     def open_demo(request: Request) -> dict[str, Any]:
-        if settings.live_workspace:
+        if settings.live_workspace or settings.market_experience:
             raise DeskError(409, "recorded_replay_disabled_in_live_workspace")
         desk: Desk = request.app.state.desk
         with desk.lock:
@@ -196,6 +197,8 @@ def paper_demo_router(paper: PaperDesk, settings: Settings) -> APIRouter:
     @routes.post("/step")
     def step(request: Request, body: StepInput | None = None) -> dict[str, Any]:
         desk: Desk = request.app.state.desk
+        if settings.market_experience:
+            raise DeskError(409, "use_market_playback_controls")
         auto = body is not None and body.auto_paper_cut
         with desk.lock:
             if desk.settings["kill_switch"]:
@@ -241,6 +244,8 @@ def paper_demo_router(paper: PaperDesk, settings: Settings) -> APIRouter:
 
     @routes.post("/decision")
     def decide(body: Decision, request: Request) -> dict[str, Any]:
+        if settings.market_experience:
+            raise DeskError(409, "use_market_reduction_preview")
         return apply_decision(body, request.app.state.desk, actor="user")
 
     def apply_decision(body: Decision, desk: Desk, *, actor: str) -> dict[str, Any]:

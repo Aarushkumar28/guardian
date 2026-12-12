@@ -17,6 +17,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from guardian_api.catalog import Catalog
 from guardian_api.db import create_engine_for, init_db
 from guardian_api.desk import Desk, DeskError
+from guardian_api.experience import ExperienceDesk, Recording, experience_router
 from guardian_api.historical_paper import PaperDesk
 from guardian_api.intelligence import intelligence_router
 from guardian_api.live_paper import LiveFeed, live_paper_router
@@ -74,10 +75,15 @@ def create_app(settings: Settings | None = None, *, catalog: Catalog | None = No
     )
     if paper_path.resolve() in (resolved.db_path.resolve(), resolved.market_db_path.resolve()):
         raise ValueError("historical paper requires a separate SQLite file")
-    paper = PaperDesk(MarketStore(resolved.market_db_path), paper_path)
+    experience = (
+        ExperienceDesk(MarketStore(resolved.market_db_path), paper_path, Recording())
+        if resolved.market_experience
+        else None
+    )
+    paper = experience or PaperDesk(MarketStore(resolved.market_db_path), paper_path)
     live_feed = LiveFeed(
         paper,
-        enabled=resolved.live_workspace or resolved.live_paper_enabled,
+        enabled=experience is None and (resolved.live_workspace or resolved.live_paper_enabled),
         workspace=resolved.live_workspace,
     )
 
@@ -90,7 +96,7 @@ def create_app(settings: Settings | None = None, *, catalog: Catalog | None = No
         store = Store(resolved.db_path)
         source = catalog or Catalog(artifact_path=resolved.replay_artifact_path)
         desk = Desk(store, source, resolved)
-        if catalog is None:
+        if catalog is None and experience is None:
             desk.catalog.prepare(resolved.db_path.parent / "replay-cache")
         app.state.desk = desk
         live_feed.execution_lock = desk.lock
@@ -102,7 +108,7 @@ def create_app(settings: Settings | None = None, *, catalog: Catalog | None = No
                 desk.catalog.replay.finish()
 
         async def clock() -> None:
-            while True:
+            while experience is None:
                 await asyncio.sleep(1 / desk.state["speed"])
                 if (
                     catalog is None
@@ -111,8 +117,17 @@ def create_app(settings: Settings | None = None, *, catalog: Catalog | None = No
                     await asyncio.to_thread(warm_contexts)
                 await asyncio.to_thread(desk.advance)
 
+        def experience_tick() -> None:
+            assert experience is not None
+            with desk.lock:
+                experience.tick(bool(desk.settings["kill_switch"]))
+
         async def paper_clock() -> None:
             while True:
+                if experience is not None:
+                    await asyncio.sleep(0.65)
+                    await asyncio.to_thread(experience_tick)
+                    continue
                 current = await asyncio.to_thread(paper.session)
                 if (
                     current is None
@@ -165,10 +180,18 @@ def create_app(settings: Settings | None = None, *, catalog: Catalog | None = No
         description="Portfolio-level risk desk for retail algo traders.",
         lifespan=lifespan,
     )
+    if experience is not None:
+        application.include_router(experience_router(experience))
     application.include_router(
         marketplace_router(resolved.market_db_path, paper.subscribed_ids, paper.owns_custom)
     )
-    application.include_router(paper_router(paper, live_only=resolved.live_workspace))
+    application.include_router(
+        paper_router(
+            paper,
+            live_only=resolved.live_workspace or experience is not None,
+            experience=experience is not None,
+        )
+    )
     application.include_router(paper_demo_router(paper, resolved))
     application.include_router(webhook_router(paper, resolved))
     application.include_router(live_paper_router(live_feed))

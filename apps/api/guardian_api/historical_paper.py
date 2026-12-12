@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections.abc import Callable
 from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from guardian_api.backtest import Account, Execution
+from guardian_api.backtest import Account, Execution, ExecutionConfig, StrategyRule
 from guardian_api.custom_store import saved_custom, saved_rule
 from guardian_api.desk import DeskError
 from guardian_api.market_data import Candle, Contract, HistoryWindow, MarketStore
@@ -385,6 +386,7 @@ class PaperDesk:
         version: str | None = None,
         session_id: str | None = None,
         now: int | None = None,
+        verify: Callable[[sqlite3.Connection, StrategyRule, ExecutionConfig], None] | None = None,
     ) -> dict[str, Any]:
         with self.store.open(write=True) as db:
             rule, config = saved_rule(
@@ -419,6 +421,8 @@ class PaperDesk:
                 or session["status"] not in ("paused", "playing")
             ):
                 raise DeskError(409, "paper_session_required")
+            if verify is not None:
+                verify(db, rule, config)
             changed = db.execute(
                 """UPDATE paper_accounts SET unallocated=unallocated-?
                    WHERE id=? AND unallocated>=?""",

@@ -43,7 +43,9 @@ class SessionControl(PaperInput):
     speed: int | None = Field(default=None, ge=1, le=60)
 
 
-def paper_router(paper: PaperDesk, *, live_only: bool = False) -> APIRouter:
+def paper_router(
+    paper: PaperDesk, *, live_only: bool = False, experience: bool = False
+) -> APIRouter:
     routes = APIRouter(prefix="/historical-paper", tags=["Historical paper replay"])
 
     @routes.get("/datasets")
@@ -70,6 +72,8 @@ def paper_router(paper: PaperDesk, *, live_only: bool = False) -> APIRouter:
 
     @routes.post("/session/control")
     def session_control(body: SessionControl) -> dict[str, Any] | None:
+        if experience:
+            raise DeskError(409, "use_market_playback_controls")
         return paper.control_session(
             body.action, body.session_id, body.cursor, body.count, body.speed
         )

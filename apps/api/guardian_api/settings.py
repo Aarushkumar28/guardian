@@ -36,6 +36,7 @@ class Settings(BaseSettings):
     historical_paper_db_path: Path | None = Field(
         default=None, validation_alias="GUARDIAN_HISTORICAL_PAPER_DB_PATH"
     )
+    market_experience: bool = Field(default=False, validation_alias="GUARDIAN_MARKET_EXPERIENCE")
     live_workspace: bool = Field(default=False, validation_alias="GUARDIAN_LIVE_WORKSPACE")
     live_paper_enabled: bool = Field(default=False, validation_alias="GUARDIAN_LIVE_PAPER_ENABLED")
     cors_origins: Annotated[list[str], NoDecode] = Field(

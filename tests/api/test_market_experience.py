@@ -1,0 +1,114 @@
+"""One chronological tape must drive charts, strategy decisions and the paper account."""
+
+from pathlib import Path
+
+from guardian_api.experience import ExperienceDesk, Recording
+from guardian_api.market_data import MarketStore
+from guardian_api.paper_storage import STEP
+from guardian_api.unified_paper import read_book
+
+
+def test_clock_marks_fills_and_forming_candle(tmp_path: Path) -> None:
+    desk = ExperienceDesk(MarketStore(tmp_path / "market.db"), tmp_path / "paper.db", Recording())
+    desk.recover()
+    first = desk.frame()
+    assert len(first["assets"]) == 4
+    key = first["session_id"]
+    bot = desk.subscribe("btc-breakout", 10000, {"lookback": 2}, "test-id", session_id=key)
+    assert bot["status"] == "running"
+    desk.control_session("pause", key, None, 1, None)
+    desk.tick(False)
+    assert desk.frame()["as_of"] == first["as_of"]
+    desk.control_session("speed", key, None, 1, 10)
+    desk.control_session("play", key, None, 1, None)
+    for _ in range(12):
+        desk.tick(False)
+    frame = desk.frame()
+    assert frame["as_of"] == first["as_of"] + STEP * 120
+    assert frame["activity"] and desk.detail(bot["id"])["fills"]
+    with desk.store.open() as db:
+        book = read_book(db, 0)
+    for symbol, asset in frame["assets"].items():
+        assert asset["candles"][-1]["close"] == asset["price"] == book.market.spot[symbol[:-3]]  # type: ignore[union-attr]
+    desk.control_session("pause", key, None, 1, None)
+    desk.recover()
+    assert desk.frame()["state"] == "paused"
+    assert desk.frame()["as_of"] == frame["as_of"]
+
+
+def test_recording_continues_as_labelled_simulation_without_a_price_gap() -> None:
+    tape = Recording()
+    last, first = tape.at(tape.end - STEP), tape.at(tape.end)
+    for symbol in last:
+        assert last[symbol].close == first[symbol].open
+        assert first[symbol].ts == tape.end
+
+
+def test_review_and_reduction_are_atomic_and_retriable(tmp_path: Path) -> None:
+    from fastapi.testclient import TestClient
+
+    from guardian_api.catalog import Catalog
+    from guardian_api.main import create_app
+    from guardian_api.settings import Settings
+
+    settings = Settings(
+        _env_file=None,
+        GUARDIAN_MARKET_EXPERIENCE=True,
+        GUARDIAN_MARKET_DB_PATH=tmp_path / "market.db",
+        GUARDIAN_DB_PATH=tmp_path / "desk.db",
+    )
+    with TestClient(create_app(settings, catalog=Catalog(k=20))) as client:
+        pause = client.post("/experience/control", json={"action": "pause"}).json()
+        fit = client.post(
+            "/paper-portfolio/marketplace-fit",
+            json={
+                "strategy_id": "btc-breakout",
+                "allocated_capital": 15000,
+                "config": {"lookback": 2},
+            },
+        ).json()
+        body = {
+            "strategy_id": "btc-breakout",
+            "capital": 15000,
+            "config": {"lookback": 2},
+            "snapshot_id": fit["snapshot_id"],
+            "request_id": "experience-breakout",
+        }
+        assert (
+            client.post("/experience/activate", json={**body, "snapshot_id": "stale"}).status_code
+            == 409
+        )
+        item = client.post("/experience/activate", json=body).json()
+        assert item["status"] == "running"
+        assert client.post("/experience/activate", json=body).json()["id"] == item["id"]
+        assert (
+            client.post(
+                "/historical-paper/session/control",
+                json={"action": "step", "session_id": pause["id"], "cursor": pause["cursor"]},
+            ).status_code
+            == 409
+        )
+        paper = ExperienceDesk(
+            MarketStore(settings.market_db_path), tmp_path / "historical-paper.db", Recording()
+        )
+        with paper.store.open(write=True) as db:
+            row = db.execute("SELECT * FROM paper_sessions WHERE id=?", (pause["id"],)).fetchone()
+            for _ in range(100):
+                paper.advance(db, row, 1)
+                row = db.execute(
+                    "SELECT * FROM paper_sessions WHERE id=?", (pause["id"],)
+                ).fetchone()
+                account = read_book(db, 0).account
+                if account["positions"] and account["positions"][0]["contracts"] > 1:
+                    break
+        cut = client.post("/experience/reduction/preview").json()["suggestion"]
+        assert cut["after"] < cut["before"]
+        before = paper.account()["positions"][0]["contracts"]
+        payload = {"snapshot_id": cut["snapshot_id"]}
+        receipt = client.post("/experience/reduction/approve", json=payload).json()
+        assert receipt["fills"]
+        assert client.post("/experience/reduction/approve", json=payload).json() == receipt
+        assert (
+            paper.account()["positions"][0]["contracts"]
+            == before - receipt["fills"][0]["contracts"]
+        )
