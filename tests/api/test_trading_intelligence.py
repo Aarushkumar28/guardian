@@ -169,8 +169,9 @@ def test_custom_versions_backtest_mixed_portfolio_and_comparison(tmp_path: Path)
         post(client, f"/historical-paper/subscriptions/{custom_sub}/control", {"action": "resume"})
         advance(START + 310 * STEP, 10)
         result = pair("paper", market_sub, custom_sub)
-        assert result["count"] == 309 and result["pearson"]["value"] is not None
-        assert result["exposure"]["observations"] == 309
+        # Pausing suppresses signals, while open positions continue to be marked.
+        assert result["count"] == 319 and result["pearson"]["value"] is not None
+        assert result["exposure"]["observations"] == 319
         snapshot = client.get("/historical-paper/account").json()
         assert snapshot["reconciliation_error"] == pytest.approx(0, abs=1e-8)
         view = client.get(f"/historical-paper/subscriptions/{custom_sub}").json()

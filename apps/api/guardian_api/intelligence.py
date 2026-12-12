@@ -353,7 +353,7 @@ def common_window_bets(
     values = [[aggregated[key][ts] for ts in shared] for key in body.ids]
     if any(coefficient(row, row, "pearson", minimum=MINIMUM).value is None for row in values):
         return len(shared), None
-    return len(shared), effective_bets(np.corrcoef(values))
+    return len(shared), effective_bets(np.asarray(np.corrcoef(values)))
 
 
 def matrix_result(body: Analysis, samples: dict[str, Sample]) -> dict[str, Any]:

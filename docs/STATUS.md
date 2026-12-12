@@ -764,3 +764,14 @@ profit or loss since midnight UTC when it has an opening mark.
 Run `sh scripts/local_guardian_demo.sh` for the local fallback. Run
 `uv run python scripts/verify_guardian_demo.py` to reproduce the recorded flow
 on a disposable account, including the kill switch and duplicate approval.
+
+The initial demo account starts AlphaTrend BTC so that additions can be reviewed
+from an actual one-strategy baseline. Custom fit uses saved backtests. Editing
+rules does not calculate a live fit, and the starter account has no seeded
+TradingView bot. Public Render still serves the earlier build. The recorded
+workflow and its screenshot walkthrough were verified locally.
+
+Use the actual ETH and BTC Mean Reversion verdicts in the deck and show the
+two-day estimate change as a reduction in projected risk. All seven recorded
+backtests lost money during the shared period. The replay demonstrates
+position size and overlap, with no claim about realised savings.
