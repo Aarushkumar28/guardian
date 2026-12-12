@@ -63,6 +63,8 @@ export const experience = {
     request("/experience/control", { action, speed }),
   catalog: () => request<{ items: Listing[] }>("/experience/catalog"),
   guardian: () => request<GuardianSnapshot>("/experience/guardian"),
+  history: () =>
+    request<GuardianSnapshot>("/experience/guardian?full_history=true"),
   relationships: (
     method = "pearson",
     window = 30,
@@ -77,16 +79,22 @@ export const experience = {
           ...(left && right ? { left, right } : {}),
         }),
     ),
-  shock: (symbol: string, move: number) =>
+  shock: (symbol: string, move: number, cut?: Cut) =>
     request<{
       pnl: number;
       rows: Record<string, number>;
       budget: number;
       exposure: number;
       remaining_equity: number;
+      mark: number | null;
+      mitigated_pnl: number | null;
     }>(
       "/experience/shock?" +
-        new URLSearchParams({ symbol, move: String(move) }),
+        new URLSearchParams({
+          symbol,
+          move: String(move),
+          ...(cut ? { kind: cut.kind, revision: cut.snapshot_id } : {}),
+        }),
     ),
   shockPresets: () =>
     request<{ presets: Record<string, [number, number]> }>(
@@ -128,16 +136,23 @@ export const experience = {
     request<{ rows: Record<string, number | null> }>(
       `/experience/historical-stress?day=${day}`,
     ),
+  cutOptions: () =>
+    request<{ snapshot_id: string; as_of: number | null; options: Cut[] }>(
+      "/experience/reduction/options",
+    ),
   previewCut: (kind: ReductionKind) =>
     request<{ suggestion: Cut | null }>(
       `/experience/reduction/preview?kind=${kind}`,
       {},
     ),
   approveCut: (snapshot_id: string, kind: ReductionKind) =>
-    request<{ fills: unknown[] }>("/experience/reduction/approve", {
-      snapshot_id,
-      kind,
-    }),
+    request<{ fills: unknown[]; actual_es: number; actual_gross: number }>(
+      "/experience/reduction/approve",
+      {
+        snapshot_id,
+        kind,
+      },
+    ),
 };
 export function useFrame() {
   return useQuery({

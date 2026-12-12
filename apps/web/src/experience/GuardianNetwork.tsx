@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { ExposureFlow } from "./ExposureFlow";
 import { ComparisonChart } from "../components/ComparisonChart";
 import { paperApi } from "../api/paper";
 import { ActionError } from "../components/DeskUI";
@@ -28,7 +29,7 @@ export function GuardianNetwork({
   book: GuardianSnapshot;
   advanced?: boolean;
 }) {
-  const [exposure, setExposure] = useState(false);
+  const [map, setMap] = useState("Exposure flow");
   const [method, setMethod] = useState("pearson");
   const [window, setWindow] = useState(30);
   const [node, setNode] = useState<string>();
@@ -58,29 +59,23 @@ export function GuardianNetwork({
       id: s.strategy_instance_id,
       capital: s.allocated_capital,
     })),
-    ...(exposure &&
-    book.account.positions.some((p) => p.strategy_id === "MANUAL")
-      ? [{ id: "MANUAL", capital: book.account.manual_reserved ?? 0 }]
-      : []),
-  ];
-  const edges: Relationship[] = exposure
-    ? nodes.flatMap((a, i) =>
-        nodes.slice(i + 1).map((b) => ({
-          left: a.id,
-          right: b.id,
-          value: current.get(pairKey(a.id, b.id)) ?? null,
-          count: 0,
-          reason: null,
-        })),
-      )
-    : (historical.data?.pairs ?? []);
+  ].sort((a, b) => a.id.localeCompare(b.id));
+  const edges = historical.data?.pairs ?? [];
   const edgeMap = new Map(edges.map((p) => [pairKey(p.left, p.right), p]));
   const coordinates = new Map(
     nodes.map((n, i) => [
       n.id,
       {
-        x: 50 + 39 * Math.cos((i * 2 * Math.PI) / nodes.length - Math.PI / 2),
-        y: 50 + 29 * Math.sin((i * 2 * Math.PI) / nodes.length - Math.PI / 2),
+        x:
+          nodes.length === 2
+            ? 24 + i * 52
+            : 50 +
+              39 * Math.cos((i * 2 * Math.PI) / nodes.length - Math.PI / 2),
+        y:
+          nodes.length === 2
+            ? 50
+            : 50 +
+              29 * Math.sin((i * 2 * Math.PI) / nodes.length - Math.PI / 2),
       },
     ]),
   );
@@ -104,34 +99,26 @@ export function GuardianNetwork({
     <div className="guardian-stack">
       <section className="g-panel">
         <div className="g-heading">
-          <h2>
-            {advanced
-              ? "Historical backtest analytics"
-              : "Strategy relationships"}
-          </h2>
+          <h2>{advanced ? "Return statistics" : "Portfolio risk map"}</h2>
           {!advanced && (
             <div className="g-controls">
-              <button
-                aria-pressed={!exposure}
-                onClick={() => {
-                  setExposure(false);
-                  setPair(undefined);
-                }}
-              >
-                Historical returns
-              </button>
-              <button
-                aria-pressed={exposure}
-                onClick={() => {
-                  setExposure(true);
-                  setPair(undefined);
-                }}
-              >
-                Current collisions
-              </button>
+              {["Exposure flow", "Relationships", "Heatmap"].map((v) => (
+                <button
+                  key={v}
+                  aria-pressed={v === map}
+                  onClick={() => {
+                    setMap(v);
+                    setNode(undefined);
+                    setPair(undefined);
+                  }}
+                >
+                  {v}
+                </button>
+              ))}
             </div>
           )}
         </div>
+        {!advanced && map === "Exposure flow" && <ExposureFlow book={book} />}
         {advanced && (
           <div className="g-controls">
             <label>
@@ -157,12 +144,13 @@ export function GuardianNetwork({
             </label>
           </div>
         )}
-        <small>
-          {exposure
-            ? "Directional overlap from marked positions. Grey means no pair of open positions."
-            : "Simulated strategy returns on the seven recorded days before the demo. Minimum 30 paired hourly returns."}
-        </small>
-        {!advanced && nodes.length > 0 && (
+        {(advanced || map !== "Exposure flow") && (
+          <small>
+            Simulated strategy returns on seven prior recorded days. Minimum 30
+            paired hourly returns.
+          </small>
+        )}
+        {!advanced && map === "Relationships" && nodes.length > 0 && (
           <div className="g-network">
             <svg
               viewBox="0 0 100 100"
@@ -226,7 +214,7 @@ export function GuardianNetwork({
                     }}
                     onClick={() => choosePair(e)}
                   >
-                    {e.value?.toFixed(2) ?? "—"}
+                    {e.value?.toFixed(2) ?? "—"} · n={e.count}
                   </button>
                 )
               );
@@ -234,10 +222,10 @@ export function GuardianNetwork({
           </div>
         )}
         {!nodes.length && <p>Activate a strategy to see it here.</p>}
-        {nodes.length === 1 && (
+        {map !== "Exposure flow" && nodes.length === 1 && (
           <p>A second strategy adds a relationship to compare.</p>
         )}
-        {!advanced && nodes.length > 0 && (
+        {!advanced && map === "Relationships" && nodes.length > 0 && (
           <small>
             Node size shows allocated or reserved capital. Line thickness shows
             relationship strength.
@@ -300,12 +288,13 @@ export function GuardianNetwork({
         )}
         <ActionError error={historical.error} />
       </section>
-      {nodes.length > 1 && (
+      {(advanced || map === "Heatmap") && nodes.length > 1 && (
         <section className="g-panel">
-          <h2>
-            {exposure ? "Exposure overlap matrix" : "Strategy return heatmap"}
-          </h2>
-          <div className="g-table">
+          <h2>Correlation heatmap</h2>
+          <div className="heat-key">
+            −1 Opposite <i /> +1 Together
+          </div>
+          <div className="g-table heat-matrix">
             <table>
               <thead>
                 <tr>
@@ -327,7 +316,18 @@ export function GuardianNetwork({
                         <td key={b.id}>
                           {edge ? (
                             <button
-                              className={`g-cell ${tone(edge.value)}`}
+                              className="g-cell"
+                              title={
+                                edge.value === null
+                                  ? "Insufficient or constant returns"
+                                  : edge.count + " paired hourly returns"
+                              }
+                              style={{
+                                background:
+                                  edge.value === null
+                                    ? "#f2f2f2"
+                                    : `color-mix(in srgb, ${edge.value < 0 ? "#af82cc" : "#609ce4"} ${Math.abs(edge.value) * 85 + 10}%, white)`,
+                              }}
                               aria-label={`Compare ${book.names[a.id]} and ${book.names[b.id]}`}
                               onClick={() => choosePair(edge)}
                             >
@@ -399,7 +399,7 @@ export function GuardianNetwork({
                   ]}
                 />
               )}
-              {!!detail.rolling?.some(([, v]) => v !== null) && (
+              {advanced && !!detail.rolling?.some(([, v]) => v !== null) && (
                 <ComparisonChart
                   label="Rolling historical strategy correlation"
                   series={[

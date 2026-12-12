@@ -16,6 +16,29 @@ The new overview derives current metrics and activity from the shared ledger. It
 
 ## Repeat the demo
 
-Use a fresh paper ledger and pause the market before activating the two strategies. Select **BTC Channel Breakout**, set lookback to 2 in Advanced parameters and allocate USD 10,000. Build a BTC bot from the default RSI template and allocate USD 10,000. Review both previews, activate them and resume at 10×. In Guardian, use **Current collisions** after both BTC positions open. Switch to **Historical returns** and select their relationship for the 167-hour comparison. Apply a 10% BTC decline in **Stress & Scenarios**, then compare trim and close. A trim approval should generate one paper sale per eligible strategy and update the overview after the next candle.
+Use a fresh paper ledger and pause the market before activating the two strategies. Select **BTC Channel Breakout**, set lookback to 2 in Advanced parameters and allocate USD 10,000. Build a BTC bot from the default RSI template and allocate USD 10,000. Review both previews, activate them and resume at 10×. In Guardian, use **Strategy Intelligence → Exposure flow** after both BTC positions open. Switch to **Relationships** and select their relationship for the 167-hour comparison. Apply a 10% BTC decline in **Market Scenarios**, then compare trim and close. A trim approval should generate one paper sale per eligible strategy and update the overview after the next candle.
 
 A local verification run measured 0.594 Pearson correlation on the seven-day historical prefix. Both strategies entered BTC positions through their rules, and the fixed 10% shock produced an estimated USD 486.16 loss. The trim approval filled two sells. Two-day tail loss moved from USD 355.61 to USD 179.95 at the new market mark. The replay timing and results depend on the activation cursor.
+
+## Guardian V3 checkpoint · 13 December 2026
+
+Insights opens with the largest shared asset and direction, the marked dollars involved and their share of account equity. Select Strategy Intelligence to follow positions into their exposures. Ribbon widths use absolute marked dollars on a common scale. Long and short exposures have different destinations. Select either end to isolate contributors. Relationships uses allocated capital for node size and historical return correlation for edges. Heatmap cells and Pro pair details use the same historical series. The mode preference survives navigation and reloads.
+
+Market Scenarios applies correction, crash, rally or a custom move to fixed positions. With an active reduction preview it applies exactly the same move to the projected remaining contracts. Scenario comparisons require a matching book revision, preserve manual positions, and exclude execution costs. Historical replay evaluates trading rules through an observed day and is labelled separately.
+
+Intervention cards use read-only, whole-contract proposals from the paper risk service. Cards show affected strategies, before and after gross exposure, remaining expected shortfall and estimated execution costs. Opening a card explicitly freezes the replay clock. Approval rechecks the revision and kill switch, then reconciles reduce-only simulated fills. The receipt stores measured post-fill risk and gross exposure in the same transaction as the fills, including on an idempotent retry.
+
+### Calculation and presentation corrections
+
+- Allocation previously scaled each bar to the largest bucket. The stack now divides every slice by the sum of allocated capital, manual reserves and available cash. This is a capital breakdown. Exposure relative to equity uses current marked equity as its denominator.
+- Exposure similarity alone did not show the money at risk. The observation identifies the largest group of contributors on the same side. Budget warnings use estimated tail loss relative to the portfolio limit. Historical correlation is displayed separately.
+- Strategy contributions to tail loss use positive values for losses. Fixed-position shock P&L uses negative values for losses and appears in Market Scenarios. These measures have different horizons.
+- The receipt previously exposed a fill count without the measured post-fill portfolio. Projection and realized execution now have separate labels and timestamps are taken from the replay.
+
+### Browser verification on an isolated paper ledger
+
+BTC Channel Breakout and BTC RSI demo each held 11 contracts. The flow showed USD 1,392.52 of combined long BTC exposure, or 2.8% of equity. The Pro matrix had 167 paired hourly returns. A trim preview estimated USD 55.56 remaining two-day tail loss from USD 101.86. Under an immediate 10% BTC decline the proposed book showed USD 75.96 of estimated loss before costs. Two simulated sell fills left six contracts in each strategy. The next mark produced USD 55.71 measured tail loss and USD 761.67 gross exposure. These observations describe one replay run.
+
+### Scope and verification
+
+The release reuses the synchronized paper ledger, account marks, tail-loss engine, historical return comparisons, fixed-position shock function, and verified execution path. New regression coverage checks signed grouping, portfolio revision checks, feasible options, identical shocks, actual post-fill values and receipt retries. The timeline groups recorded ledger events by market timestamp and exposes full recorded activity. Findings that were never stored cannot be reconstructed as historical alerts. Current automated strategies support long/flat BTC and ETH perpetuals. Hedges and capital transfers are outside the execution model. Funding is excluded.

@@ -791,3 +791,7 @@ Set GUARDIAN_MARKET_EXPERIENCE=true to open the four-asset market, strategy shel
 ### Guardian risk workspace
 
 Overview, Strategy Intelligence, Stress & Scenarios and Advanced Analytics now share the current paper ledger. Strategy activation uses Guardian's conditional entry preview. Approved trim and close actions are reconciled through the paper execution engine. See [Guardian risk workspace](GUARDIAN_WORKSPACE.md) for the data-source audit, calculation assumptions and repeatable demo.
+
+## Guardian V3 · 13 December 2026
+
+Local checkpoint. Insights and Pro use the paper ledger for signed exposure flow, same-shock comparisons, feasible interventions and measured fill receipts. The browser walkthrough confirmed two reductions and verified the post-fill book. See [Guardian workspace](GUARDIAN_WORKSPACE.md) for calculations, replay observations and scope.
