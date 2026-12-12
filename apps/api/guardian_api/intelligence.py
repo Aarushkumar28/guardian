@@ -340,14 +340,32 @@ def pair_result(body: Analysis, samples: dict[str, Sample]) -> dict[str, Any]:
     }
 
 
+def common_window_bets(
+    body: Analysis, aggregated: dict[str, dict[int, float]], compatible: bool
+) -> tuple[int, float | None]:
+    """Count common periods and measure effective bets from their Pearson matrix."""
+    shared = sorted(set.intersection(*(set(aggregated[key]) for key in body.ids)))
+    if shared and body.days is not None:
+        first = shared[-1] - body.days * DAY + FREQUENCIES[body.frequency]
+        shared = [ts for ts in shared if ts >= first]
+    if not compatible or len(shared) < MINIMUM:
+        return len(shared), None
+    values = [[aggregated[key][ts] for ts in shared] for key in body.ids]
+    if any(coefficient(row, row, "pearson", minimum=MINIMUM).value is None for row in values):
+        return len(shared), None
+    return len(shared), effective_bets(np.corrcoef(values))
+
+
 def matrix_result(body: Analysis, samples: dict[str, Sample]) -> dict[str, Any]:
     freq = FREQUENCIES[body.frequency]
     aggregated = prepare(samples, freq)
     size = len(body.ids)
     matrix: list[list[dict[str, Any]]] = [[{} for _ in range(size)] for _ in range(size)]
+    compatible = True
     for i, j in combinations_with_replacement(range(size), 2):
         left, right = body.ids[i], body.ids[j]
         reason = compatibility(samples[left], samples[right], body.mode)
+        compatible = compatible and reason is None
         rows, expected, _, _ = window_rows(aggregated[left], aggregated[right], freq, body.days)
         cell = {
             **asdict(measured(rows, body.method, reason)),
@@ -356,12 +374,15 @@ def matrix_result(body: Analysis, samples: dict[str, Sample]) -> dict[str, Any]:
             "end": rows[-1][0] if rows and not reason else None,
         }
         matrix[i][j] = matrix[j][i] = cell
+    common_observations, bets = common_window_bets(body, aggregated, compatible)
     return {
         "simulated": True,
         "mode": body.mode,
         "method": body.method,
         "frequency": body.frequency,
         "sample_policy": "pairwise_complete",
+        "common_observations": common_observations,
+        "effective_bets": bets,
         "required": MINIMUM,
         "strategies": [samples[key].metadata for key in body.ids],
         "matrix": matrix,

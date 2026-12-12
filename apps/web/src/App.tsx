@@ -61,6 +61,16 @@ function AlgoCard({
   });
   const total =
     (item.latest?.equity ?? item.allocated_capital) - item.allocated_capital;
+  const latest = item.latest;
+  const midnight = latest
+    ? new Date(latest.ts * TIME_UNITS.millisecondsPerSecond).setUTCHours(
+        ZERO, ZERO, ZERO, ZERO,
+      ) / TIME_UNITS.millisecondsPerSecond
+    : undefined;
+  const opening =
+    midnight === undefined
+      ? undefined
+      : detail.data?.equity.slice().reverse().find((mark) => mark.ts <= midnight);
   return (
     <article className="panel">
       <small>
@@ -68,6 +78,10 @@ function AlgoCard({
         {item.status}
       </small>
       <h3>{item.name}</h3>
+      <p>
+        Today (UTC){" "}
+        <strong>{latest && opening ? amount(latest.equity - opening.equity) : "—"}</strong>
+      </p>
       <p>
         Total profit or loss <strong>{amount(total)}</strong>
       </p>
@@ -130,9 +144,24 @@ export default function App() {
       active.length >= INTELLIGENCE_UI.pairSize && !!risk.data?.market_as_of,
   });
   const series =
-    samples.data?.items
-      .filter((item) => active.some((x) => x.id === item.id))
-      .slice(ZERO, INTELLIGENCE_UI.pairSize) ?? [];
+    samples.data?.items.filter((item) => active.some((x) => x.id === item.id)) ?? [];
+  const ids = series.map((item) => item.id);
+  const input = {
+    mode: "paper",
+    ids,
+    frequency: "1h",
+    days: null,
+    method: "pearson",
+    rolling_window: INTELLIGENCE_UI.rollingHourly[ZERO],
+  } as const;
+  const portfolioComparison = useQuery({
+    queryKey: ["paper-demo", "matrix", risk.data?.snapshot_id, ids],
+    queryFn: () => intelligence.matrix(input),
+    enabled:
+      series.length === active.length &&
+      series.length > INTELLIGENCE_UI.pairSize &&
+      series.length <= INTELLIGENCE_UI.matrixLimit,
+  });
   const compared = useQuery({
     queryKey: [
       "paper-demo",
@@ -140,16 +169,10 @@ export default function App() {
       risk.data?.snapshot_id,
       series.map((item) => item.id),
     ],
-    queryFn: () =>
-      intelligence.pair({
-        mode: "paper",
-        ids: series.map((item) => item.id),
-        frequency: "1h",
-        days: null,
-        method: "pearson",
-        rolling_window: INTELLIGENCE_UI.rollingHourly[ZERO],
-      }),
-    enabled: series.length === INTELLIGENCE_UI.pairSize,
+    queryFn: () => intelligence.pair(input),
+    enabled:
+      series.length === active.length &&
+      series.length === INTELLIGENCE_UI.pairSize,
   });
   async function refresh() {
     await Promise.all([
@@ -187,7 +210,10 @@ export default function App() {
   const suggestion = advice.data?.suggestion;
   const pair = compared.data;
   const rho = pair?.pearson.value;
-  const bets = active.length === ONE ? ONE : pair?.effective_bets;
+  const bets =
+    active.length === ONE
+      ? ONE
+      : (pair?.effective_bets ?? portfolioComparison.data?.effective_bets);
   const equityLines = pair?.strategies.map((item, index) => ({
     label: item.name,
     color: index === ZERO ? "#3485a4" : "#ae6bbe",
@@ -284,7 +310,9 @@ export default function App() {
                   <p>
                     {active.length
                       ? bets == null
-                        ? "Collecting enough shared history to compare your algorithms."
+                        ? active.length > INTELLIGENCE_UI.matrixLimit
+                          ? "Open the report to compare your algorithms in smaller groups."
+                          : "Collecting enough shared history to compare your algorithms."
                         : `${active.length} algorithms, about ${Math.round(bets)} separate bets.`
                       : "Run the recorded demo to see how Guardian compares strategies."}
                   </p>

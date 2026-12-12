@@ -17,6 +17,29 @@ from guardian_api.settings import Settings
 SIZE = 432
 
 
+def test_portfolio_bets_use_observations_shared_by_every_strategy() -> None:
+    from guardian_api.intelligence import Analysis, Sample, matrix_result
+    from guardian_risk.return_comparison import ReturnBar
+
+    def sample(key: str, start: int, end: int) -> Sample:
+        return Sample(
+            {"id": key, "instrument": "BTCUSD", "dataset_id": "shared"},
+            [ReturnBar(START + STEP * i, i / 1000, 100.0) for i in range(start, end)],
+            None,
+        )
+
+    samples = {"a": sample("a", 0, 70), "b": sample("b", 20, 90), "c": sample("c", 45, 95)}
+    body = Analysis(mode="backtest", ids=list(samples), frequency="5m", days=None)
+    result = matrix_result(body, samples)
+    assert result["common_observations"] == 24
+    assert result["effective_bets"] is None
+    assert result["matrix"][0][1]["value"] == pytest.approx(1)
+    samples["c"] = sample("c", 39, 95)
+    result = matrix_result(body, samples)
+    assert result["common_observations"] == 30
+    assert result["effective_bets"] == pytest.approx(1)
+
+
 class WaveTape(Tape):
     def page(self, symbol: str, resolution: str, start: int, stop: int) -> list[object]:
         values = []
@@ -146,8 +169,8 @@ def test_custom_versions_backtest_mixed_portfolio_and_comparison(tmp_path: Path)
         post(client, f"/historical-paper/subscriptions/{custom_sub}/control", {"action": "resume"})
         advance(START + 310 * STEP, 10)
         result = pair("paper", market_sub, custom_sub)
-        assert result["count"] == 319 and result["pearson"]["value"] is not None
-        assert result["exposure"]["observations"] == 319
+        assert result["count"] == 309 and result["pearson"]["value"] is not None
+        assert result["exposure"]["observations"] == 309
         snapshot = client.get("/historical-paper/account").json()
         assert snapshot["reconciliation_error"] == pytest.approx(0, abs=1e-8)
         view = client.get(f"/historical-paper/subscriptions/{custom_sub}").json()

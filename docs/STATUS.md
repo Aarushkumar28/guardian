@@ -756,6 +756,11 @@ reduction proposal, and the resulting audit entry. Seven Marketplace strategies
 were backtested on the same full interval. TradingView intake is an optional
 authenticated paper endpoint and custom bot fit is based on saved backtests.
 
+For books of up to eight algorithms, the portfolio headline measures effective
+bets using returns observed at the same time across the book, with at least
+30 shared hourly observations. The three-screen UI also shows each algorithm's
+profit or loss since midnight UTC when it has an opening mark.
+
 Run `sh scripts/local_guardian_demo.sh` for the local fallback. Run
 `uv run python scripts/verify_guardian_demo.py` to reproduce the recorded flow
 on a disposable account, including the kill switch and duplicate approval.

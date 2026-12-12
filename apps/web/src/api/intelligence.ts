@@ -66,7 +66,12 @@ export type Pair = {
   rolling: [number, number | null][];
   exposure: Exposure;
 };
-export type Matrix = { strategies: Candidate[]; matrix: Coefficient[][] };
+export type Matrix = {
+  strategies: Candidate[];
+  matrix: Coefficient[][];
+  common_observations?: number;
+  effective_bets?: number | null;
+};
 export const intelligence = {
   eligible: (mode: Mode, signal?: AbortSignal) =>
     request<{ items: Candidate[] }>(
