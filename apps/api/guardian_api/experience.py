@@ -9,6 +9,7 @@ from dataclasses import asdict, replace
 from datetime import datetime
 from itertools import combinations
 from pathlib import Path
+from statistics import mean, stdev
 from typing import Any, Literal
 
 from fastapi import APIRouter, Query, Request
@@ -280,6 +281,8 @@ class CandidateFit(BaseModel):
 class Reduction(BaseModel):
     snapshot_id: str
     kind: ReductionKind = "trim"
+    percent: int | None = Field(default=None, ge=1, le=100)
+    target: str | None = None
 
 
 def experience_router(paper: ExperienceDesk) -> APIRouter:
@@ -323,6 +326,8 @@ def experience_router(paper: ExperienceDesk) -> APIRouter:
         window: int = Query(30, ge=30, le=168),
         left: str | None = None,
         right: str | None = None,
+        minutes: Literal["5", "15", "60"] = "60",
+        days: int = Query(7, ge=1, le=7),
     ) -> dict[str, Any]:
         with paper.store.open() as db:
             rows = [
@@ -336,7 +341,12 @@ def experience_router(paper: ExperienceDesk) -> APIRouter:
         for r in rows:
             run = paper.sample(r["strategy_id"], r["version"], json.loads(r["config"]))
             samples[r["id"]] = [mark(m) for m in run["equity"]]
-        returns = {key: aggregate(values, HOUR) for key, values in samples.items()}
+        frequency = int(minutes) * 60
+        start = paper.tape.opening - days * DAY
+        returns = {
+            key: {ts: r for ts, r in aggregate(values, frequency).items() if ts > start}
+            for key, values in samples.items()
+        }
         pairs = []
         for a, b in combinations(returns, 2):
             aligned = align(returns[a], returns[b])
@@ -346,15 +356,76 @@ def experience_router(paper: ExperienceDesk) -> APIRouter:
                 pair["equity"] = normalized_equity(
                     aligned, {m.ts: m for m in samples[a]}, {m.ts: m for m in samples[b]}
                 )
-                pair["rolling"] = rolling(aligned, method, window, HOUR)
+                pair["rolling"] = rolling(aligned, method, window, frequency)
+                pair["returns"] = aligned
+                both_down = [(x, y) for _, x, y in aligned if x < 0 and y < 0]
+                pair["joint_losses"] = len(both_down)
+                pair["downside"] = asdict(
+                    coefficient([x for x, _ in both_down], [y for _, y in both_down], method)
+                )
             pairs.append(pair)
         return {
             "simulated": True,
             "pairs": pairs,
-            "start": paper.tape.start,
+            "start": start,
             "end": paper.tape.opening,
             "method": method,
             "window": window,
+        }
+
+    @router.get("/analytics")
+    def analytics() -> dict[str, Any]:
+        with paper.store.open() as db:
+            book = read_book(db, 0)
+            if book.market is None:
+                return {"distribution": [], "count": 0}
+            risk = assess(book, book.positions)
+            losses = risk.context.pnl.losses()
+            low, high = float(min(losses)), float(max(losses))
+            width = (high - low) / 28 if high > low else 1.0
+            bins: list[list[int]] = [[0, 0] for _ in range(28)]
+            tail = set(sorted(range(len(losses)), key=lambda i: losses[i])[-risk.tail_size :])
+            for i, loss in enumerate(losses):
+                index = min(27, int((loss - low) / width))
+                bins[index][int(i in tail)] += 1
+            return {
+                "simulated": True,
+                "snapshot_id": book.revision,
+                "count": len(losses),
+                "distribution": [
+                    {"start": low + i * width, "body": n, "tail": t}
+                    for i, (n, t) in enumerate(bins)
+                ],
+            }
+
+    @router.get("/research")
+    def research() -> dict[str, Any]:
+        with paper.store.open() as db:
+            rows = [dict(r) for r in instance_rows(db) if not r["released"]]
+        items = []
+        for row in rows:
+            run = paper.sample(row["strategy_id"], row["version"], json.loads(row["config"]))
+            series = run["equity"]
+            hourly = list(aggregate([mark(m) for m in series], HOUR).values())
+            deviation = stdev(hourly) if len(hourly) >= 30 else None
+            items.append(
+                {
+                    "id": row["id"],
+                    "metrics": run["metrics"],
+                    "returns": hourly,
+                    "volatility": deviation,
+                    "sharpe": mean(hourly) / deviation if deviation else None,
+                    "equity": [
+                        {"ts": m["ts"], "value": 100 * m["equity"] / series[0]["equity"]}
+                        for m in thin(series, 96)
+                    ],
+                }
+            )
+        return {
+            "simulated": True,
+            "items": items,
+            "start": paper.tape.start,
+            "end": paper.tape.opening,
         }
 
     @router.get("/guardian")
@@ -481,6 +552,9 @@ def experience_router(paper: ExperienceDesk) -> APIRouter:
         move: float = Query(ge=-1, le=1),
         kind: ReductionKind | None = None,
         revision: str | None = None,
+        percent: int | None = Query(None, ge=1, le=100),
+        target: str | None = None,
+        second_move: float | None = Query(None, ge=-1, le=1),
     ) -> dict[str, Any]:
         with paper.store.open() as db:
             book = read_book(db, 0)
@@ -488,13 +562,24 @@ def experience_router(paper: ExperienceDesk) -> APIRouter:
                 (p["strategy_instance_id"], p["instrument"], p["notional"])
                 for p in book.account["positions"]
             ]
-            rows = fixed_shock(positions, symbol, move)
+            moves = {symbol: move}
+            if second_move is not None:
+                moves["ETHUSD" if symbol == "BTCUSD" else "BTCUSD"] = second_move
+
+            def shock_rows(items: list[tuple[str, str, float]]) -> dict[str, float]:
+                combined: dict[str, float] = {}
+                for asset, change in moves.items():
+                    for key, pnl in fixed_shock(items, asset, change).items():
+                        combined[key] = combined.get(key, 0.0) + pnl
+                return combined
+
+            rows = shock_rows(positions)
             pnl = sum(rows.values())
             mitigated = None
             if kind is not None:
                 if revision != book.revision:
                     raise DeskError(409, "snapshot_changed")
-                suggestion = proposal(book, trigger=True, fraction=1 if kind == "close" else 0.5)
+                suggestion = estimate_cut(db, book, kind, percent, target)
                 if suggestion and suggestion["after"] < suggestion["before"]:
                     trimmed = [
                         (
@@ -510,7 +595,7 @@ def experience_router(paper: ExperienceDesk) -> APIRouter:
                         for p in book.account["positions"]
                         if p["contracts"]
                     ]
-                    mitigated = sum(fixed_shock(trimmed, symbol, move).values())
+                    mitigated = sum(shock_rows(trimmed).values())
             return {
                 "simulated": True,
                 "as_of": book.session["cursor"] if book.session else None,
@@ -604,15 +689,53 @@ def experience_router(paper: ExperienceDesk) -> APIRouter:
             )
 
     def estimate_cut(
-        db: sqlite3.Connection, book: PaperBook, kind: ReductionKind
+        db: sqlite3.Connection,
+        book: PaperBook,
+        kind: ReductionKind,
+        percent: int | None = None,
+        target: str | None = None,
     ) -> dict[str, Any] | None:
+        if target in ("auto", "concentration"):
+            gross = sorted(
+                (p for p in book.account["positions"] if p.get("strategy_id") != "MANUAL"),
+                key=lambda p: (-abs(p["notional"]), p["strategy_instance_id"]),
+            )
+            candidates = [p["strategy_instance_id"] for p in gross[:6]]
+            if percent != 100:
+                candidates.append(None)
+            quotes = [
+                quote
+                for candidate in candidates
+                if (quote := estimate_cut(db, book, kind, percent, candidate)) is not None
+            ]
+            if not quotes:
+                return None
+            within = [q for q in quotes if q["after"] <= book.budget]
+            best = (
+                min(within, key=lambda q: (len(q["cuts"]), q["estimated_cost"], q["after"]))
+                if within
+                else min(quotes, key=lambda q: (q["after"], q["estimated_cost"]))
+            )
+            if target == "concentration":
+                best = min(
+                    within or quotes,
+                    key=lambda q: (q["largest_asset_after"], q["after"], q["estimated_cost"]),
+                )
+            return {**best, "target": target}
         suggestion = proposal(
-            book, trigger=True, indicative=True, fraction=1 if kind == "close" else 0.5
+            book,
+            trigger=True,
+            indicative=True,
+            target=target,
+            fraction=percent / 100 if percent is not None else (1 if kind == "close" else 0.5),
         )
         if suggestion and suggestion["after"] < suggestion["before"]:
             assert book.market is not None
             exposure = 0.0
             costs = 0.0
+            by_asset: dict[str, float] = {}
+            for p in book.account["positions"]:
+                by_asset[p["instrument"]] = by_asset.get(p["instrument"], 0) + abs(p["notional"])
             for position in book.positions:
                 key = position.strategy_id
                 if key not in suggestion["cuts"]:
@@ -626,6 +749,7 @@ def experience_router(paper: ExperienceDesk) -> APIRouter:
                 units = suggestion["cuts"][key] * contract.multiplier
                 price = fill_price(mark_price, contract.tick, "sell", config.slippage_bps)
                 exposure += units * mark_price
+                by_asset[contract.symbol] -= units * mark_price
                 costs += units * (abs(price - mark_price) + price * config.fee_bps / 10000)
             gross = sum(abs(p["notional"]) for p in book.account["positions"])
             suggestion.update(
@@ -633,11 +757,19 @@ def experience_router(paper: ExperienceDesk) -> APIRouter:
                 gross_after=gross - exposure,
                 estimated_cost=costs,
                 kind=kind,
+                percent=percent,
+                target=target,
+                net_before=sum(p["notional"] for p in book.account["positions"]),
+                net_after=sum(p["notional"] for p in book.account["positions"]) - exposure,
+                market_as_of=book.session["cursor"] if book.session else None,
+                marks={k: book.market.spot[c.underlying] for k, c in book.contracts.items()},
+                limit=book.budget,
+                largest_asset_after=max(0.0, *by_asset.values()),
             )
             suggestion["reason"] = (
-                "Close open strategy positions."
-                if kind == "close"
-                else "Trim open strategy positions by half, rounded down to contract lots."
+                "Estimated tail loss exceeded the configured limit."
+                if suggestion["before"] > book.budget
+                else "Operator explored a reduction while the estimate was within the limit."
             )
         else:
             suggestion = None
@@ -655,13 +787,33 @@ def experience_router(paper: ExperienceDesk) -> APIRouter:
                 "options": [s for kind in kinds if (s := estimate_cut(db, book, kind))],
             }
 
+    @router.get("/reduction/quote")
+    def quote(
+        revision: str,
+        percent: int = Query(ge=1, le=100),
+        target: str | None = None,
+    ) -> dict[str, Any]:
+        with paper.store.open() as db:
+            book = read_book(db, 0)
+            if revision != book.revision or not book.session or book.session["status"] != "paused":
+                raise DeskError(409, "snapshot_changed")
+            return {
+                "simulated": True,
+                "suggestion": estimate_cut(db, book, "trim", percent, target),
+            }
+
     @router.post("/reduction/preview")
-    def preview(request: Request, kind: ReductionKind = "trim") -> dict[str, Any]:
+    def preview(
+        request: Request,
+        kind: ReductionKind = "trim",
+        percent: int | None = Query(None, ge=1, le=100),
+        target: str | None = None,
+    ) -> dict[str, Any]:
         with request.app.state.desk.lock, paper.store.open(write=True) as db:
             row = current_session(db)
             assert row is not None
             db.execute("UPDATE paper_sessions SET status='paused' WHERE id=?", (row["id"],))
-            suggestion = estimate_cut(db, read_book(db, 0), kind)
+            suggestion = estimate_cut(db, read_book(db, 0), kind, percent, target)
             return {"simulated": True, "suggestion": suggestion}
 
     @router.post("/reduction/approve")
@@ -673,7 +825,11 @@ def experience_router(paper: ExperienceDesk) -> APIRouter:
             ).fetchone()
             if prior:
                 receipt = dict(json.loads(prior[0]))
-                if receipt.get("kind", "trim") != body.kind:
+                if (receipt.get("kind", "trim"), receipt.get("percent"), receipt.get("target")) != (
+                    body.kind,
+                    body.percent,
+                    body.target,
+                ):
                     raise DeskError(409, "snapshot_changed")
                 return receipt
             if desk.settings["kill_switch"]:
@@ -685,7 +841,7 @@ def experience_router(paper: ExperienceDesk) -> APIRouter:
                 or book.session["status"] != "paused"
             ):
                 raise DeskError(409, "snapshot_changed")
-            suggestion = proposal(book, trigger=True, fraction=1 if body.kind == "close" else 0.5)
+            suggestion = estimate_cut(db, book, body.kind, body.percent, body.target)
             if not suggestion or suggestion["after"] >= suggestion["before"]:
                 raise DeskError(409, "no_paper_suggestion")
             orders = queue_cuts(db, suggestion["cuts"], book.session["cursor"])
@@ -699,11 +855,22 @@ def experience_router(paper: ExperienceDesk) -> APIRouter:
             if not all(fills):
                 raise DeskError(409, "paper_reduction_not_filled")
             settled = read_book(db, 0)
+            events = [
+                dict(json.loads(f[0]), strategy=order[0])
+                for order, f in zip(orders, fills, strict=True)
+            ]
             result = {
+                "proposal": suggestion,
+                "percent": body.percent,
+                "target": body.target,
+                "entries_paused": list(suggestion["cuts"]),
+                "executed_at": settled.session["cursor"] if settled.session else None,
+                "actual_cost": sum(f["fee"] + f["slippage_cost"] for f in events),
+                "actual_net": sum(p["notional"] for p in settled.account["positions"]),
                 "actual_es": assess(settled, settled.positions).report.es95,
                 "actual_gross": sum(abs(p["notional"]) for p in settled.account["positions"]),
                 "simulated": True,
-                "fills": [json.loads(f[0]) for f in fills],
+                "fills": events,
                 "kind": body.kind,
                 "snapshot_id": body.snapshot_id,
             }
@@ -711,5 +878,18 @@ def experience_router(paper: ExperienceDesk) -> APIRouter:
                 "INSERT INTO experience_decisions VALUES (?,?)", (body.snapshot_id, dump(result))
             )
             return result
+
+    @router.get("/reduction/audit")
+    def audit() -> dict[str, Any]:
+        with paper.store.open() as db:
+            return {
+                "simulated": True,
+                "items": [
+                    json.loads(row[0])
+                    for row in db.execute(
+                        "SELECT body FROM experience_decisions ORDER BY rowid DESC"
+                    )
+                ],
+            }
 
     return router

@@ -127,7 +127,18 @@ def test_review_and_reduction_are_atomic_and_retriable(tmp_path: Path) -> None:
         close = client.post("/experience/reduction/preview?kind=close").json()["suggestion"]
         assert close["gross_after"] == 0
         assert close["estimated_cost"] > 0
-        cut = client.post("/experience/reduction/preview").json()["suggestion"]
+        strategy = item["strategy_instance_id"]
+        params = {"revision": overview["snapshot_id"], "percent": 75, "target": strategy}
+        cut = client.get("/experience/reduction/quote", params=params).json()["suggestion"]
+        assert cut["cuts"] == {strategy: paper.account()["positions"][0]["contracts"] * 75 // 100}
+        assert client.get("/experience/guardian").json()["snapshot_id"] == overview["snapshot_id"]
+        distribution = client.get("/experience/analytics").json()
+        assert (
+            sum(b["body"] + b["tail"] for b in distribution["distribution"])
+            == distribution["count"]
+        )
+        assert client.get("/experience/relationships?minutes=15&days=3").status_code == 200
+        assert client.get("/experience/research").json()["items"][0]["id"] == strategy
         comparison = client.get(
             "/experience/shock",
             params={
@@ -135,6 +146,9 @@ def test_review_and_reduction_are_atomic_and_retriable(tmp_path: Path) -> None:
                 "move": -0.2,
                 "kind": "trim",
                 "revision": cut["snapshot_id"],
+                "percent": 75,
+                "target": strategy,
+                "second_move": 0.1,
             },
         ).json()
         assert isclose(comparison["mitigated_pnl"], -0.2 * cut["gross_after"], abs_tol=1e-10)
@@ -146,12 +160,21 @@ def test_review_and_reduction_are_atomic_and_retriable(tmp_path: Path) -> None:
         )
         assert cut["after"] < cut["before"]
         before = paper.account()["positions"][0]["contracts"]
-        payload = {"snapshot_id": cut["snapshot_id"]}
+        payload = {"snapshot_id": cut["snapshot_id"], "percent": 75, "target": strategy}
         receipt = client.post("/experience/reduction/approve", json=payload).json()
         measured = client.get("/experience/guardian").json()
         assert receipt["actual_es"] == measured["report"]["es95"]
         assert receipt["actual_gross"] == sum(
             abs(p["notional"]) for p in measured["account"]["positions"]
+        )
+        assert receipt["actual_cost"] > 0
+        assert receipt["entries_paused"] == [strategy]
+        assert client.get("/experience/reduction/audit").json()["items"] == [receipt]
+        assert (
+            client.post(
+                "/experience/reduction/approve", json={**payload, "percent": 50}
+            ).status_code
+            == 409
         )
         assert receipt["fills"]
         assert client.post("/experience/reduction/approve", json=payload).json() == receipt

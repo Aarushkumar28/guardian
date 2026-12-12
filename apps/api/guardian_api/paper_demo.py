@@ -52,6 +52,7 @@ def proposal(
     trigger: bool = False,
     fraction: float = CUT_FRACTION,
     indicative: bool = False,
+    target: str | None = None,
 ) -> dict[str, Any] | None:
     if not book.market or not book.session:
         return None
@@ -70,7 +71,7 @@ def proposal(
         key = position.strategy_id
         lot = book.contracts[position.instrument.symbol].lot
         cut = int(position.size * fraction // lot) * lot
-        if key and key != "MANUAL" and cut:
+        if key and key != "MANUAL" and cut and target in (None, key):
             cuts[key] = cut
             position = position.model_copy(update={"size": position.size - cut})
         positions.append(position)
