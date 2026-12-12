@@ -47,12 +47,18 @@ def shock_ends(paper: PaperDesk) -> list[int]:
 
 
 def proposal(
-    book: PaperBook, *, trigger: bool = False, fraction: float = CUT_FRACTION
+    book: PaperBook,
+    *,
+    trigger: bool = False,
+    fraction: float = CUT_FRACTION,
+    indicative: bool = False,
 ) -> dict[str, Any] | None:
     if not book.market or not book.session:
         return None
     live = book.session["execution_mode"] == LIVE_MODE
-    if (live and book.unavailable) or (not live and book.session["status"] != "paused"):
+    if (live and book.unavailable) or (
+        not live and not indicative and book.session["status"] != "paused"
+    ):
         return None
     base = assess(book, book.positions)
     before = base.report.es95

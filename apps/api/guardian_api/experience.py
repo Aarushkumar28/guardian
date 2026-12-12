@@ -32,7 +32,7 @@ from guardian_api.marketplace import equity_samples
 from guardian_api.paper_demo import proposal, queue_cuts
 from guardian_api.paper_storage import MODE, STEP, dump
 from guardian_api.strategy_registry import resolve
-from guardian_api.unified_paper import assess, marketplace_fit, read_book, risk_view
+from guardian_api.unified_paper import PaperBook, assess, marketplace_fit, read_book, risk_view
 from guardian_risk.linear_stress import fixed_shock, hourly_book_volatility
 from guardian_risk.return_comparison import Method, aggregate, align, coefficient, rolling
 
@@ -358,7 +358,7 @@ def experience_router(paper: ExperienceDesk) -> APIRouter:
         }
 
     @router.get("/guardian")
-    def guardian() -> dict[str, Any]:
+    def guardian(full_history: bool = False) -> dict[str, Any]:
         with paper.store.open() as db:
             book = read_book(db, 0)
             assert book.session is not None
@@ -380,20 +380,22 @@ def experience_router(paper: ExperienceDesk) -> APIRouter:
                     """SELECT * FROM (
                    SELECT 'lifecycle-' || e.seq id, e.ts ts, i.id strategy,
                           CASE WHEN e.action='start' THEN 'Activated strategy'
-                               ELSE 'Guardian reduced position' END description
+                               ELSE 'Approved reduction and paused entries' END description
                    FROM paper_lifecycle e JOIN paper_instances i ON i.id=e.instance_id
                    WHERE i.session_id=? AND e.action IN ('start','guardian_reduce')
                    UNION ALL
                    SELECT f.instance_id || '-' || f.order_id, json_extract(f.body,'$.ts'),
-                          f.instance_id, CASE WHEN json_extract(f.body,'$.side')='buy'
-                          THEN 'Opened position' ELSE 'Filled strategy sell' END
+                          f.instance_id, printf('%s %d contracts at $%.2f',
+                          CASE WHEN json_extract(f.body,'$.side')='buy'
+                          THEN 'Bought' ELSE 'Sold' END, json_extract(f.body,'$.contracts'),
+                          json_extract(f.body,'$.price'))
                    FROM paper_fills f JOIN paper_instances i ON i.id=f.instance_id
                    WHERE i.session_id=?
                    UNION ALL
                    SELECT request_id,json_extract(body,'$.ts'),'MANUAL','Filled manual trade'
                    FROM paper_manual_fills WHERE session_id=?
-                   ) ORDER BY ts DESC,id DESC LIMIT 8""",
-                    (key, key, key),
+                   ) ORDER BY ts DESC,id DESC LIMIT ?""",
+                    (key, key, key, -1 if full_history else 8),
                 )
             ]
             peak = max(book.account["initial_capital"], earlier_peak or 0)
@@ -475,7 +477,10 @@ def experience_router(paper: ExperienceDesk) -> APIRouter:
 
     @router.get("/shock")
     def shock(
-        symbol: Literal["BTCUSD", "ETHUSD"], move: float = Query(ge=-1, le=1)
+        symbol: Literal["BTCUSD", "ETHUSD"],
+        move: float = Query(ge=-1, le=1),
+        kind: ReductionKind | None = None,
+        revision: str | None = None,
     ) -> dict[str, Any]:
         with paper.store.open() as db:
             book = read_book(db, 0)
@@ -485,10 +490,35 @@ def experience_router(paper: ExperienceDesk) -> APIRouter:
             ]
             rows = fixed_shock(positions, symbol, move)
             pnl = sum(rows.values())
+            mitigated = None
+            if kind is not None:
+                if revision != book.revision:
+                    raise DeskError(409, "snapshot_changed")
+                suggestion = proposal(book, trigger=True, fraction=1 if kind == "close" else 0.5)
+                if suggestion and suggestion["after"] < suggestion["before"]:
+                    trimmed = [
+                        (
+                            p["strategy_instance_id"],
+                            p["instrument"],
+                            p["notional"]
+                            * (
+                                p["contracts"]
+                                - suggestion["cuts"].get(p["strategy_instance_id"], 0)
+                            )
+                            / p["contracts"],
+                        )
+                        for p in book.account["positions"]
+                        if p["contracts"]
+                    ]
+                    mitigated = sum(fixed_shock(trimmed, symbol, move).values())
             return {
                 "simulated": True,
                 "as_of": book.session["cursor"] if book.session else None,
                 "pnl": pnl,
+                "mitigated_pnl": mitigated,
+                "mark": book.market.spot[book.contracts[symbol].underlying]
+                if book.market
+                else None,
                 "rows": rows,
                 "budget": book.budget,
                 "exposure": sum(v for _, s, v in positions if s == symbol),
@@ -573,48 +603,65 @@ def experience_router(paper: ExperienceDesk) -> APIRouter:
                 verify=verify,
             )
 
+    def estimate_cut(
+        db: sqlite3.Connection, book: PaperBook, kind: ReductionKind
+    ) -> dict[str, Any] | None:
+        suggestion = proposal(
+            book, trigger=True, indicative=True, fraction=1 if kind == "close" else 0.5
+        )
+        if suggestion and suggestion["after"] < suggestion["before"]:
+            assert book.market is not None
+            exposure = 0.0
+            costs = 0.0
+            for position in book.positions:
+                key = position.strategy_id
+                if key not in suggestion["cuts"]:
+                    continue
+                contract = book.contracts[position.instrument.symbol]
+                item = next(r for r in instance_rows(db) if r["id"] == key)
+                _, config = saved_rule(
+                    db, item["strategy_id"], item["version"], json.loads(item["config"])
+                )
+                mark_price = book.market.spot[contract.underlying]
+                units = suggestion["cuts"][key] * contract.multiplier
+                price = fill_price(mark_price, contract.tick, "sell", config.slippage_bps)
+                exposure += units * mark_price
+                costs += units * (abs(price - mark_price) + price * config.fee_bps / 10000)
+            gross = sum(abs(p["notional"]) for p in book.account["positions"])
+            suggestion.update(
+                gross_before=gross,
+                gross_after=gross - exposure,
+                estimated_cost=costs,
+                kind=kind,
+            )
+            suggestion["reason"] = (
+                "Close open strategy positions."
+                if kind == "close"
+                else "Trim open strategy positions by half, rounded down to contract lots."
+            )
+        else:
+            suggestion = None
+        return suggestion
+
+    @router.get("/reduction/options")
+    def options() -> dict[str, Any]:
+        with paper.store.open() as db:
+            book = read_book(db, 0)
+            kinds: tuple[ReductionKind, ...] = ("trim", "close")
+            return {
+                "simulated": True,
+                "snapshot_id": book.revision,
+                "as_of": book.session["cursor"] if book.session else None,
+                "options": [s for kind in kinds if (s := estimate_cut(db, book, kind))],
+            }
+
     @router.post("/reduction/preview")
     def preview(request: Request, kind: ReductionKind = "trim") -> dict[str, Any]:
         with request.app.state.desk.lock, paper.store.open(write=True) as db:
             row = current_session(db)
             assert row is not None
             db.execute("UPDATE paper_sessions SET status='paused' WHERE id=?", (row["id"],))
-            suggestion = proposal(
-                read_book(db, 0), trigger=True, fraction=1 if kind == "close" else 0.5
-            )
-            if suggestion and suggestion["after"] < suggestion["before"]:
-                book = read_book(db, 0)
-                assert book.market is not None
-                exposure = 0.0
-                costs = 0.0
-                for position in book.positions:
-                    key = position.strategy_id
-                    if key not in suggestion["cuts"]:
-                        continue
-                    contract = book.contracts[position.instrument.symbol]
-                    item = next(r for r in instance_rows(db) if r["id"] == key)
-                    _, config = saved_rule(
-                        db, item["strategy_id"], item["version"], json.loads(item["config"])
-                    )
-                    mark_price = book.market.spot[contract.underlying]
-                    units = suggestion["cuts"][key] * contract.multiplier
-                    price = fill_price(mark_price, contract.tick, "sell", config.slippage_bps)
-                    exposure += units * mark_price
-                    costs += units * (abs(price - mark_price) + price * config.fee_bps / 10000)
-                gross = sum(abs(p["notional"]) for p in book.account["positions"])
-                suggestion.update(
-                    gross_before=gross,
-                    gross_after=gross - exposure,
-                    estimated_cost=costs,
-                    kind=kind,
-                )
-                suggestion["reason"] = (
-                    "Close open strategy positions."
-                    if kind == "close"
-                    else "Trim open strategy positions by half, rounded down to contract lots."
-                )
-            else:
-                suggestion = None
+            suggestion = estimate_cut(db, read_book(db, 0), kind)
             return {"simulated": True, "suggestion": suggestion}
 
     @router.post("/reduction/approve")
@@ -651,7 +698,10 @@ def experience_router(paper: ExperienceDesk) -> APIRouter:
             ]
             if not all(fills):
                 raise DeskError(409, "paper_reduction_not_filled")
+            settled = read_book(db, 0)
             result = {
+                "actual_es": assess(settled, settled.positions).report.es95,
+                "actual_gross": sum(abs(p["notional"]) for p in settled.account["positions"]),
                 "simulated": True,
                 "fills": [json.loads(f[0]) for f in fills],
                 "kind": body.kind,

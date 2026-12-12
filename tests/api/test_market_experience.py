@@ -1,5 +1,6 @@
 """One chronological tape must drive charts, strategy decisions and the paper account."""
 
+from math import isclose
 from pathlib import Path
 
 from guardian_api.experience import ExperienceDesk, Recording
@@ -120,14 +121,38 @@ def test_review_and_reduction_are_atomic_and_retriable(tmp_path: Path) -> None:
         day = client.get("/experience/shock-presets").json()["presets"]["BTCUSD"][0]
         stress = client.get(f"/experience/historical-stress?day={day}").json()
         assert stress["rows"][item["strategy_instance_id"]] is not None
+        options = client.get("/experience/reduction/options").json()
+        assert {o["kind"] for o in options["options"]} == {"trim", "close"}
+        assert options["snapshot_id"] == client.get("/experience/guardian").json()["snapshot_id"]
         close = client.post("/experience/reduction/preview?kind=close").json()["suggestion"]
         assert close["gross_after"] == 0
         assert close["estimated_cost"] > 0
         cut = client.post("/experience/reduction/preview").json()["suggestion"]
+        comparison = client.get(
+            "/experience/shock",
+            params={
+                "symbol": "BTCUSD",
+                "move": -0.2,
+                "kind": "trim",
+                "revision": cut["snapshot_id"],
+            },
+        ).json()
+        assert isclose(comparison["mitigated_pnl"], -0.2 * cut["gross_after"], abs_tol=1e-10)
+        assert (
+            client.get(
+                "/experience/shock?symbol=BTCUSD&move=-0.2&revision=stale&kind=trim"
+            ).status_code
+            == 409
+        )
         assert cut["after"] < cut["before"]
         before = paper.account()["positions"][0]["contracts"]
         payload = {"snapshot_id": cut["snapshot_id"]}
         receipt = client.post("/experience/reduction/approve", json=payload).json()
+        measured = client.get("/experience/guardian").json()
+        assert receipt["actual_es"] == measured["report"]["es95"]
+        assert receipt["actual_gross"] == sum(
+            abs(p["notional"]) for p in measured["account"]["positions"]
+        )
         assert receipt["fills"]
         assert client.post("/experience/reduction/approve", json=payload).json() == receipt
         assert (
