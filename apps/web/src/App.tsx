@@ -14,6 +14,7 @@ import {
   INTELLIGENCE_UI,
   type CompareSeed,
 } from "./api/intelligence";
+import { LiveMarketDashboard } from "./screens/LiveMarketDashboard";
 import { Marketplace } from "./screens/Marketplace";
 import { TradingBot } from "./screens/TradingBot";
 import { Intelligence } from "./screens/Intelligence";
@@ -109,8 +110,8 @@ function AlgoCard({
 
 export default function App() {
   const queries = useQueryClient();
-  const [screen, setScreen] =
-    useState<(typeof screens)[number]>("My Algorithms");
+  const [selectedScreen, setScreen] =
+    useState<(typeof screens)[number] | "Live Market">();
   const [addSource, setAddSource] = useState("marketplace");
   const [autonomy, setAutonomy] = useState("suggest");
   const [reviewCut, setReviewCut] = useState(false);
@@ -126,6 +127,11 @@ export default function App() {
     queryKey: ["paper-demo", "config"],
     queryFn: demoApi.config,
   });
+  const liveWorkspace = config.data?.live_workspace === true;
+  const live = risk.data?.execution_mode === "live_paper" || liveWorkspace;
+  const screen = selectedScreen ?? (liveWorkspace ? "Live Market" : "My Algorithms");
+  const comparisonMode = live ? "live" : "paper";
+  const navigation = liveWorkspace ? ["Live Market", ...screens] as const : screens;
   const instances = useQuery({
     queryKey: [...PAPER_QUERY, "algorithms", risk.data?.snapshot_id],
     queryFn: ({ signal }) => paperApi.subscriptions(signal),
@@ -133,13 +139,13 @@ export default function App() {
   });
   const active = instances.data?.items.filter((item) => !item.released) ?? [];
   const advice = useQuery({
-    queryKey: ["paper-demo", "advice", risk.data?.snapshot_id],
+    queryKey: ["paper-demo", "advice", risk.data?.snapshot_id, risk.data?.quote_status],
     queryFn: demoApi.advice,
     enabled: screen === "Guardian Report" && !!risk.data?.market_as_of,
   });
   const samples = useQuery({
     queryKey: ["paper-demo", "eligible", risk.data?.snapshot_id],
-    queryFn: () => intelligence.eligible("paper"),
+    queryFn: () => intelligence.eligible(comparisonMode),
     enabled:
       active.length >= INTELLIGENCE_UI.pairSize && !!risk.data?.market_as_of,
   });
@@ -147,7 +153,7 @@ export default function App() {
     samples.data?.items.filter((item) => active.some((x) => x.id === item.id)) ?? [];
   const ids = series.map((item) => item.id);
   const input = {
-    mode: "paper",
+    mode: comparisonMode,
     ids,
     frequency: "1h",
     days: null,
@@ -204,7 +210,7 @@ export default function App() {
       maximumFractionDigits: ZERO,
     }).format(n * (inr ? conversion.rate : ONE));
   }
-  const clock = risk.data?.market_as_of ?? conversion?.latest;
+  const clock = risk.data?.market_as_of ?? (live ? null : conversion?.latest);
   const locked = !settings.data || settings.data.kill_switch;
   const view = risk.data?.report;
   const suggestion = advice.data?.suggestion;
@@ -228,7 +234,7 @@ export default function App() {
     setScreen("Guardian Report");
   }
   return (
-    <div className="app terminal guardian-workflow">
+    <div className={`app terminal guardian-workflow${liveWorkspace ? " live-workspace" : ""}`}>
       <a className="skip-link" href="#main">
         Skip to content
       </a>
@@ -240,7 +246,7 @@ export default function App() {
           <h1>Guardian</h1>
         </div>
         {clock && (
-          <span className="demo-clock">Recorded market · {dateAt(clock)}</span>
+          <span className="demo-clock">{live ? "Live market" : "Recorded market"} · {dateAt(clock)}</span>
         )}
         <div className="account-actions">
           <details className="provenance">
@@ -248,8 +254,9 @@ export default function App() {
             <div>
               <p>Trades are simulated. No real orders are sent.</p>
               <p>
-                Market replay uses recorded Delta India candles. Marketplace
-                creators are fictional.
+                {live
+                  ? "Live paper uses finalized Delta India market candles."
+                  : "Market replay uses recorded Delta India candles."} Marketplace creators are fictional.
               </p>
               {conversion?.currency === "INR" && (
                 <p>
@@ -270,7 +277,7 @@ export default function App() {
         </div>
       </header>
       <nav aria-label="Primary">
-        {screens.map((item) => (
+        {navigation.map((item) => (
           <button
             key={item}
             aria-current={screen === item ? "page" : undefined}
@@ -303,6 +310,7 @@ export default function App() {
                 </button>
               )}
             </div>
+            {screen === "Live Market" && <LiveMarketDashboard kill={locked} openStrategies={() => setScreen("My Algorithms")} />}
             {screen === "My Algorithms" && (
               <>
                 <section className="panel">
@@ -314,7 +322,9 @@ export default function App() {
                           ? "Open the report to compare your algorithms in smaller groups."
                           : "Collecting enough shared history to compare your algorithms."
                         : `${active.length} algorithms, about ${Math.round(bets)} separate bets.`
-                      : "Run the recorded demo to see how Guardian compares strategies."}
+                      : live
+                        ? "Start a Marketplace algorithm or custom bot to compare their risk."
+                        : "Run the recorded demo to see how Guardian compares strategies."}
                   </p>
                   <button onClick={() => setScreen("Guardian Report")}>
                     See report
@@ -325,7 +335,7 @@ export default function App() {
                     <AlgoCard key={item.id} item={item} amount={amount} />
                   ))}
                 </div>
-                {!risk.data?.session_id && (
+                {!live && !risk.data?.session_id && (
                   <button
                     disabled={locked || playback.isPending}
                     onClick={() => playback.mutate("open")}
@@ -343,8 +353,14 @@ export default function App() {
                       setScreen("Guardian Report");
                     }}
                   />
-                  <PaperPortfolio />
+                  {!live && <PaperPortfolio />}
                 </details>
+                {live && (
+                  <details className="panel">
+                    <summary>Positions, balances and trade history</summary>
+                    <PaperPortfolio />
+                  </details>
+                )}
                 <details className="panel">
                   <summary>Manual paper trade</summary>
                   <PaperTrade
@@ -425,7 +441,7 @@ export default function App() {
                   )}
                   {equityLines?.length ? (
                     <ComparisonChart
-                      label="Recorded paper strategies, rebased equity"
+                      label={live ? "Live paper strategy equity, rebased" : "Recorded paper strategies, rebased equity"}
                       series={equityLines}
                     />
                   ) : null}
@@ -435,13 +451,21 @@ export default function App() {
                         Bad-stretch loss <strong>{amount(view.es95)}</strong>{" "}
                         against {amount(risk.data!.budget)}
                       </p>
-                      <UsageBar
+                      {live && (
+                        <div className="risk-visual" data-level={risk.data!.ladder_level?.toLowerCase()}>
+                          <div className="risk-ring" aria-hidden="true" style={{
+                            background: `conic-gradient(var(--risk-color) ${Math.min(ONE, view.es95 / risk.data!.budget)}turn, var(--wash) 0)`
+                          }} />
+                          <strong>{view.es95 >= risk.data!.budget ? "Over your limit" : "Within your limit"}</strong>
+                        </div>
+                      )}
+                      {!live && <UsageBar
                         id="paper-risk"
                         utilisation={view.es95 / risk.data!.budget}
                         level={
                           risk.data!.ladder_level?.toLowerCase() ?? "green"
                         }
-                      />
+                      />}
                       <details>
                         <summary>What does this mean?</summary>
                         <p>
@@ -452,10 +476,10 @@ export default function App() {
                       </details>
                     </>
                   ) : (
-                    <p>Start a paper replay to check your risk.</p>
+                    <p>{live ? "Connect Live Market to check your paper risk." : "Start a paper replay to check your risk."}</p>
                   )}
                 </section>
-                <section className="panel">
+                {!live && <section className="panel">
                   <h3>Recorded market replay</h3>
                   <label>
                     Paper action mode{" "}
@@ -490,7 +514,13 @@ export default function App() {
                         ? "Step to next shock day"
                         : "Open recorded demo"}
                   </button>
-                </section>
+                </section>}
+                {live && (
+                  <details className="panel">
+                    <summary>Concentration and exposure overlap</summary>
+                    <PortfolioExposure />
+                  </details>
+                )}
                 {suggestion && (
                   <section className="panel">
                     <h3>Reduce open positions</h3>
@@ -499,7 +529,9 @@ export default function App() {
                       Estimated bad-stretch loss {amount(suggestion.before)} →{" "}
                       {amount(suggestion.after)}
                     </p>
-                    <div className="subnav">
+                    {live ? (
+                      <p>Review open positions and pause strategies before making changes. This suggestion does not place orders.</p>
+                    ) : <div className="subnav">
                       <button
                         className="primary"
                         disabled={locked || decision.isPending}
@@ -519,7 +551,7 @@ export default function App() {
                       >
                         Reject
                       </button>
-                    </div>
+                    </div>}
                   </section>
                 )}
                 {decision.data && (
@@ -552,7 +584,7 @@ export default function App() {
                 <details className="panel" open={seed ? true : undefined}>
                   <summary>Show risk and comparison details</summary>
                   <PaperRiskPanel />
-                  <PortfolioExposure />
+                  {!live && <PortfolioExposure />}
                   <Intelligence seed={seed} />
                 </details>
                 <p className="muted">

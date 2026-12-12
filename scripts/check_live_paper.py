@@ -5,30 +5,28 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
-import time
 from contextlib import suppress
 from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from guardian_api.historical_paper import PaperDesk
-from guardian_api.live_paper import LiveFeed
-from guardian_api.market_data import MarketStore, contract_from_payload
-from guardian_api.paper_storage import STEP
-from guardian_delta.live import SYMBOLS
+from guardian_api.live_paper import INITIAL_HISTORY_BARS, LiveFeed
+from guardian_api.market_data import MarketStore
+from guardian_delta.live import SYMBOLS, WORKSPACE_SYMBOLS
 
 
-async def demo(root: Path, timeout: float) -> None:
+async def demo(root: Path, timeout: float, workspace: bool = False) -> None:
     paper = PaperDesk(MarketStore(root / "market.db"), root / "paper.db")
     paper.recover()
-    feed = LiveFeed(paper, enabled=True)
-    # Seed only a session cursor one closed interval behind. All prices come from Delta.
-    with feed.history() as reader:
-        contracts = {
-            symbol: contract_from_payload(reader.product(symbol), symbol) for symbol in SYMBOLS
-        }
-    began = time.monotonic()
-    session = paper.open_live(contracts, int(time.time()) - 2 * STEP)
+    feed = LiveFeed(
+        paper,
+        enabled=True,
+        symbols=WORKSPACE_SYMBOLS if workspace else SYMBOLS,
+        history_bars=INITIAL_HISTORY_BARS if workspace else 2,
+    )
+    began = asyncio.get_running_loop().time()
+    session = await asyncio.to_thread(feed.start)
     task = asyncio.create_task(feed.run())
     try:
         async with asyncio.timeout(timeout):
@@ -42,7 +40,9 @@ async def demo(root: Path, timeout: float) -> None:
                             {
                                 "simulated": True,
                                 "source": "Delta Exchange India public candle WebSocket and REST",
-                                "elapsed_seconds": round(time.monotonic() - began, 3),
+                                "elapsed_seconds": round(
+                                    asyncio.get_running_loop().time() - began, 3
+                                ),
                                 "started_at_utc": datetime.fromtimestamp(
                                     session["start"], UTC
                                 ).isoformat(),
@@ -70,9 +70,10 @@ def main() -> None:
     parser.add_argument(
         "--timeout", type=float, default=45, help="Seconds to allow the feed to connect"
     )
+    parser.add_argument("--workspace", action="store_true", help="Check all four dashboard assets")
     args = parser.parse_args()
     with TemporaryDirectory(prefix="guardian-live-paper-") as path:
-        asyncio.run(demo(Path(path), args.timeout))
+        asyncio.run(demo(Path(path), args.timeout, args.workspace))
 
 
 if __name__ == "__main__":

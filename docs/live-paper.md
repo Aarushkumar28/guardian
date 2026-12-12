@@ -20,3 +20,30 @@ Public market data and modelled execution have separate provenance. This mode su
 ## Verification
 
 `uv run python scripts/check_live_paper.py --timeout 45` runs an opt-in public check in a temporary directory. It seeds a cursor one completed interval behind the live clock to test recovery quickly. Every recovered price comes from Delta. The 2026-12-11 check admitted one aligned pair through **16:00 UTC (21:30 IST)** and reached Connected in **6.473 s**. The validated closes were **46,684.0 BTCUSD** and **1,438.65 ETHUSD**. The public smoke did not run a strategy. Deterministic fixture tests exercise both strategy origins, socket disconnect/reconnect, missing and out-of-order updates, restart, concurrent recovery, causal simulated fills, strategy close and ledger reconciliation.
+
+## Live workspace
+
+Set `GUARDIAN_LIVE_WORKSPACE=true` to open on **Live Market**. Use a dedicated
+paper DB (`GUARDIAN_HISTORICAL_PAPER_DB_PATH`) and desk DB (`GUARDIAN_DB_PATH`)
+for the live workspace. The default profile still opens the recorded demo.
+Connect once from Live Market. A new session requests up to three hours of
+finalized five-minute bars to populate the charts. Older bars cannot create
+retroactive strategy orders. Each synchronized chart close comes from the
+same transaction that commits portfolio marks and advances the paper clock.
+
+- BTCUSD and ETHUSD support Marketplace, custom and manual simulated execution.
+  SOLUSD and XRPUSD are chart-only until the scenario model supports their
+  price factors. All four feeds must advance before the clock commits a bar.
+- Marketplace and published custom bot fit use the current book and the same
+  scenario set before and after a hypothetical entry. A historical backtest
+  remains separate. A rule's simulated orders follow its own entry and exit
+  conditions after activation.
+- My Algorithms and Guardian read the same ledger. Guardian uses actual
+  paper-strategy returns for correlation, requires a common window, and
+  measures concentration from the current gross book. Its tail loss uses
+  simulated shock scenarios applied to the actual current positions.
+- Live reduction suggestions are advisory. The kill switch suppresses new
+  live strategy orders and cancels pending ones on the next committed bar.
+  During a feed gap, orders that require a fresh mark remain blocked.
+- `uv run python scripts/check_live_paper.py --workspace --timeout 55` checks
+  the four public feeds with a disposable ledger.

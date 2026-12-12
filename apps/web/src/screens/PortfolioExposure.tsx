@@ -72,8 +72,28 @@ export function PortfolioExposure() {
     ]),
   );
   const positions = book?.exposures ?? [];
+  const byMarket = new Map<string, number>();
+  let gross = ZERO;
+  for (const position of book?.account.positions ?? []) {
+    const amount = Math.abs(position.notional);
+    byMarket.set(position.instrument, (byMarket.get(position.instrument) ?? ZERO) + amount);
+    gross += amount;
+  }
   return (
     <>
+      {book?.execution_mode === "live_paper" && (
+        <Panel title="Portfolio concentration">
+          <p>Combined gross exposure {money(gross)}.</p>
+          {book.drawdown != null && <p>Portfolio drawdown {percent(book.drawdown)}.</p>}
+          {gross > ZERO && (
+            <dl className="market-metrics">
+              {[...byMarket].map(([symbol, amount]) => (
+                <div key={symbol}><dt>{symbol}</dt><dd>{percent(amount / gross)} of gross exposure</dd></div>
+              ))}
+            </dl>
+          )}
+        </Panel>
+      )}
       <Panel title="Exposure overlap">
         {positions.length === ZERO ? (
           <p>Open paper positions to see which strategies share risk.</p>

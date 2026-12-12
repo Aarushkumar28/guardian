@@ -75,7 +75,11 @@ def create_app(settings: Settings | None = None, *, catalog: Catalog | None = No
     if paper_path.resolve() in (resolved.db_path.resolve(), resolved.market_db_path.resolve()):
         raise ValueError("historical paper requires a separate SQLite file")
     paper = PaperDesk(MarketStore(resolved.market_db_path), paper_path)
-    live_feed = LiveFeed(paper, enabled=resolved.live_paper_enabled)
+    live_feed = LiveFeed(
+        paper,
+        enabled=resolved.live_workspace or resolved.live_paper_enabled,
+        workspace=resolved.live_workspace,
+    )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -89,6 +93,8 @@ def create_app(settings: Settings | None = None, *, catalog: Catalog | None = No
         if catalog is None:
             desk.catalog.prepare(resolved.db_path.parent / "replay-cache")
         app.state.desk = desk
+        live_feed.execution_lock = desk.lock
+        live_feed.execution_halted = lambda: bool(desk.settings["kill_switch"])
         app.include_router(router(desk))
 
         def warm_contexts() -> None:

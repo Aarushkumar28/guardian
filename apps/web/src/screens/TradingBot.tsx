@@ -16,11 +16,13 @@ import {
   MARKET_UI,
   marketplace,
   fetchBacktestResult,
+  type BookFit,
   type Result,
 } from "../api/marketplace";
 import { ActionError, Failure, Loading } from "../components/DeskUI";
 import { ONE, PERCENT, TIME_UNITS, ZERO } from "../constants";
-import { number } from "../format";
+import { money, number } from "../format";
+import { usePaperRisk } from "../api/usePaperRisk";
 import { BacktestResults } from "./Marketplace";
 
 const kinds: IndicatorKind[] = [
@@ -462,6 +464,10 @@ function VersionWork({
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const [activated, setActivated] = useState(false);
+  const [livePreview, setLivePreview] = useState<{ capital: number; fit: BookFit }>();
+  const risk = usePaperRisk();
+  const live = risk.data?.execution_mode === "live_paper";
+  const previewCurrent = livePreview?.fit.snapshot_id === risk.data?.snapshot_id && !risk.data?.quote_status;
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const queries = useQueryClient();
   const datasets = useQuery({
@@ -535,6 +541,11 @@ function VersionWork({
     if (!sessionId) return;
     const capital = Number(new FormData(event.currentTarget).get("capital"));
     void task(async () => {
+      if (live && (!previewCurrent || livePreview?.capital !== capital)) {
+        setLivePreview({ capital, fit: await botApi.fit(key, version, capital) });
+        return;
+      }
+      if (live && (livePreview?.fit.status !== "estimated" || !livePreview.fit.can_reserve)) return;
       await botApi.activate(key, version, {
         allocated_capital: capital,
         session_id: sessionId,
@@ -637,7 +648,9 @@ function VersionWork({
         )}
         <hr />
         <h4>How this changes your risk</h4>
-        {fit.data?.available ? (
+        {live ? (
+          <p>Preview a target-sized entry against your live paper portfolio. Your rules determine when an entry actually happens.</p>
+        ) : fit.data?.available ? (
           <>
             <p>
               {fit.data.overlap_verdict} · {fit.data.risk_note}
@@ -671,6 +684,7 @@ function VersionWork({
               Paper capital (USD)
               <input
                 name="capital"
+                onChange={() => setLivePreview(undefined)}
                 type="number"
                 min={BOT_UI.minCash}
                 defaultValue={
@@ -680,7 +694,14 @@ function VersionWork({
                 required
               />
             </label>
-            <button>Activate in current session</button>
+            <button>{live && !(previewCurrent && livePreview?.fit.status === "estimated") ? "Check with Guardian" : "Activate in current session"}</button>
+            {livePreview && (
+              <p role="status">
+                {!previewCurrent ? "Refresh the preview at the current market close."
+                  : livePreview.fit.status !== "estimated" ? "Guardian needs a fresh market and a valid paper allocation."
+                  : `Estimated two-day loss ${money(livePreview.fit.es_before)} to ${money(livePreview.fit.es_after)}.${livePreview.fit.can_reserve ? "" : " Insufficient paper capital."}`}
+              </p>
+            )}
           </fieldset>
         </form>
         {!session.data?.id && (

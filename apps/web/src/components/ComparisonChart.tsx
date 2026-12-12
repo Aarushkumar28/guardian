@@ -10,8 +10,10 @@ import { CHART, CHART_COLORS, ONE } from "../constants";
 export function ComparisonChart({
   label,
   series,
+  height = CHART.height,
 }: {
   label: string;
+  height?: number;
   series: {
     label: string;
     color: string;
@@ -23,7 +25,7 @@ export function ComparisonChart({
     if (!host.current || !series.some((line) => line.points.length)) return;
     const chart = createChart(host.current, {
       autoSize: true,
-      height: CHART.height,
+      height,
       layout: {
         background: { type: ColorType.Solid, color: CHART_COLORS.background },
         textColor: CHART_COLORS.text,
@@ -51,7 +53,7 @@ export function ComparisonChart({
     }
     chart.timeScale().fitContent();
     return () => chart.remove();
-  }, [series]);
+  }, [series, height]);
   return (
     <div>
       <div ref={host} className="equity-chart" role="img" aria-label={label} />

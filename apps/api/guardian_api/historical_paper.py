@@ -52,7 +52,7 @@ def session_view(row: sqlite3.Row | None) -> dict[str, Any] | None:
         "speed": row["speed"],
         "datasets": json.loads(row["datasets"]),
         "market": json.loads(row["market"]) if row["market"] else None,
-        "instrument_ids": list(SYMBOLS),
+        "instrument_ids": list(json.loads(row["datasets"])),
         "last_error": row["last_error"],
     }
 
@@ -252,6 +252,7 @@ def adopt_bar(
     *,
     observed_at: int | None = None,
     allow_new_signals: bool = True,
+    halted: bool = False,
 ) -> None:
     status, key = row["status"], row["id"]
     state = json.loads(row["checkpoint"])
@@ -273,6 +274,10 @@ def adopt_bar(
         state["decision_equity"],
         state["order_count"],
     )
+    if halted and execution.pending is not None:
+        execution.pending["status"] = "canceled"
+        saved_order(db, key, execution.pending)
+        execution.pending = None
     held = None
     if (
         observed_at is not None
@@ -500,9 +505,12 @@ class PaperDesk:
             contracts[symbol] = asdict(contract)
         return self._open_session(datasets, contracts, start, end, MODE)
 
-    def open_live(self, contracts: dict[str, Contract], now: int) -> dict[str, Any]:
+    def open_live(
+        self, contracts: dict[str, Contract], now: int, *, history_bars: int = 0
+    ) -> dict[str, Any]:
+        start = (now // STEP - history_bars) * STEP if history_bars else next_open(now)
         result = self._open_session(
-            {}, {k: asdict(v) for k, v in contracts.items()}, next_open(now), LIVE_END, LIVE_MODE
+            {}, {k: asdict(v) for k, v in contracts.items()}, start, LIVE_END, LIVE_MODE
         )
         assert result is not None
         return result
@@ -531,7 +539,7 @@ class PaperDesk:
             status = "playing" if mode == LIVE_MODE else "paused"
             if mode == LIVE_MODE:
                 datasets = {
-                    symbol: f"delta_india_public_live:{key}:{symbol}:5m" for symbol in SYMBOLS
+                    symbol: f"delta_india_public_live:{key}:{symbol}:5m" for symbol in contracts
                 }
             db.execute(
                 """INSERT INTO paper_sessions
@@ -674,6 +682,7 @@ class PaperDesk:
         *,
         observed_at: int | None = None,
         allow_new_signals: bool = True,
+        halted: bool = False,
     ) -> None:
         sql = (
             INSTANCE_QUERY
@@ -692,6 +701,7 @@ class PaperDesk:
                 contracts[symbol],
                 observed_at=observed_at,
                 allow_new_signals=allow_new_signals,
+                halted=halted,
             )
         ts = bars[SYMBOLS[0]].ts + STEP
         db.execute(
@@ -718,6 +728,8 @@ class PaperDesk:
         pairs: list[dict[str, Candle]],
         observed_at: int,
         gap: int | None,
+        *,
+        halted: bool = False,
     ) -> None:
         # The receipt, strategy checkpoints, ledger and cursor use one SQLite write lock.
         with self.store.open(write=True) as db:
@@ -733,7 +745,7 @@ class PaperDesk:
                 close = cursor + STEP
                 if (
                     close > min(cutoff, observed_at)
-                    or set(bars) != set(SYMBOLS)
+                    or bars.keys() != contracts.keys()
                     or any(bar.ts != cursor for bar in bars.values())
                 ):
                     raise DeskError(409, "paper_market_gap")
@@ -750,7 +762,9 @@ class PaperDesk:
                     bars,
                     contracts,
                     observed_at=observed_at,
-                    allow_new_signals=close == cutoff
+                    halted=halted,
+                    allow_new_signals=not halted
+                    and close == cutoff
                     and observed_at - close <= LIVE_SIGNAL_MAX_AGE,
                 )
                 cursor = close

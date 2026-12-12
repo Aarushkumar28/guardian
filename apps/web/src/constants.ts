@@ -15,7 +15,7 @@ export const PRESETS = [
   "volmageddon_2018",
   "covid_march_2020",
 ] as const;
-export const CHART = { width: 800, height: 190, padding: 24 };
+export const CHART = { width: 800, height: 190, marketHeight: 350, padding: 24 };
 export const CHART_COLORS = {
   background: "#fdfefc",
   text: "#4e5d63",

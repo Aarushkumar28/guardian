@@ -20,7 +20,7 @@ from guardian_api.historical_paper import (
     session_view,
 )
 from guardian_api.historical_shocks import dated_shocks
-from guardian_api.paper_storage import MODE, STEP, dump
+from guardian_api.paper_storage import LIVE_MODE, MODE, STEP, dump
 from guardian_api.settings import Settings
 from guardian_api.unified_paper import PaperBook, assess, read_book
 
@@ -47,14 +47,13 @@ def shock_ends(paper: PaperDesk) -> list[int]:
 
 
 def proposal(book: PaperBook, *, trigger: bool = False) -> dict[str, Any] | None:
-    if (
-        not book.market
-        or not book.session
-        or book.session["execution_mode"] != MODE
-        or book.session["status"] != "paused"
-    ):
+    if not book.market or not book.session:
         return None
-    before = assess(book, book.positions).report.es95
+    live = book.session["execution_mode"] == LIVE_MODE
+    if (live and book.unavailable) or (not live and book.session["status"] != "paused"):
+        return None
+    base = assess(book, book.positions)
+    before = base.report.es95
     if not trigger and before < book.budget * RISK_WARNING:
         return None
     cuts = {}
@@ -69,7 +68,9 @@ def proposal(book: PaperBook, *, trigger: bool = False) -> dict[str, Any] | None
         positions.append(position)
     if not cuts:
         return None
-    after = assess(book, positions).report.es95
+    after = assess(book, positions, base.context.scenarios).report.es95
+    if live and after >= before:
+        return None
     return {
         "simulated": True,
         "snapshot_id": book.revision,
@@ -129,6 +130,7 @@ def paper_demo_router(paper: PaperDesk, settings: Settings) -> APIRouter:
             "rate_date": settings.usd_inr_date.isoformat(),
             "source": settings.usd_inr_source,
             "auto_enabled": settings.paper_demo_auto,
+            "live_workspace": settings.live_workspace,
             "webhook_enabled": settings.paper_webhook_secret is not None,
             "latest": min(latest) if len(latest) == len(choices) else None,
         }
@@ -252,6 +254,8 @@ def paper_demo_router(paper: PaperDesk, settings: Settings) -> APIRouter:
                 raise DeskError(409, "kill_switch")
             with paper.store.open(write=True) as db:
                 book = read_book(db, int(datetime.now(UTC).timestamp()))
+                if book.session is not None and book.session["execution_mode"] == LIVE_MODE:
+                    raise DeskError(409, "live_recommendations_suggest_only")
                 if book.revision != body.snapshot_id or book.session is None:
                     raise DeskError(409, "snapshot_changed")
                 shock = any(

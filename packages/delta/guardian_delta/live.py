@@ -11,6 +11,7 @@ from websockets.asyncio.client import ClientConnection, connect
 
 DELTA_PUBLIC_SOCKET = "wss://public-socket.india.delta.exchange"
 SYMBOLS = ("BTCUSD", "ETHUSD")
+WORKSPACE_SYMBOLS = (*SYMBOLS, "SOLUSD", "XRPUSD")
 CHANNEL = "candlestick_5m"
 STEP = 300
 FRESH_SECONDS = 30
@@ -29,7 +30,7 @@ def candle_update(body: object) -> CandleUpdate | None:
         return None
     symbol, start, published = body.get("sy"), body.get("cst"), body.get("ts")
     if (
-        symbol not in SYMBOLS
+        symbol not in WORKSPACE_SYMBOLS
         or type(start) is not int
         or type(published) is not int
         or start <= 0
@@ -43,6 +44,7 @@ def candle_update(body: object) -> CandleUpdate | None:
 @dataclass
 class CandleProgress:
     latest: dict[str, CandleUpdate] = field(default_factory=dict)
+    symbols: tuple[str, ...] = SYMBOLS
 
     def observe(self, update: CandleUpdate) -> None:
         previous = self.latest.get(update.symbol)
@@ -51,18 +53,18 @@ class CandleProgress:
 
     @property
     def boundary(self) -> int | None:
-        if not all(symbol in self.latest for symbol in SYMBOLS):
+        if not all(symbol in self.latest for symbol in self.symbols):
             return None
-        return min(self.latest[symbol].start for symbol in SYMBOLS)
+        return min(self.latest[symbol].start for symbol in self.symbols)
 
     def fresh(self, now: int) -> bool:
         return self.boundary is not None and all(
-            -2 <= now - self.latest[symbol].published <= FRESH_SECONDS for symbol in SYMBOLS
+            -2 <= now - self.latest[symbol].published <= FRESH_SECONDS for symbol in self.symbols
         )
 
 
 @asynccontextmanager
-async def subscribed_candles() -> AsyncIterator[ClientConnection]:
+async def subscribed_candles(symbols: tuple[str, ...] = SYMBOLS) -> AsyncIterator[ClientConnection]:
     async with connect(
         DELTA_PUBLIC_SOCKET, open_timeout=10, close_timeout=3, ping_interval=15, max_size=65_536
     ) as socket:
@@ -70,7 +72,7 @@ async def subscribed_candles() -> AsyncIterator[ClientConnection]:
             json.dumps(
                 {
                     "type": "subscribe",
-                    "payload": {"channels": [{"name": CHANNEL, "symbols": list(SYMBOLS)}]},
+                    "payload": {"channels": [{"name": CHANNEL, "symbols": list(symbols)}]},
                 }
             )
         )

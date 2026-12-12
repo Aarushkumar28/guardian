@@ -775,3 +775,11 @@ Use the actual ETH and BTC Mean Reversion verdicts in the deck and show the
 two-day estimate change as a reduction in projected risk. All seven recorded
 backtests lost money during the shared period. The replay demonstrates
 position size and overlap, with no claim about realised savings.
+
+## Live workspace preview
+
+The opt-in live profile synchronizes BTC, ETH, SOL and XRP finalized Delta
+India candles. Dashboard charts, BTC/ETH paper execution, strategy reporting
+and Guardian consume the same committed market clock. The public feed smoke
+test reconciled 36 synchronized intervals through 22:35 IST on 12 Dec 2026.
+The existing Render service stays on the recorded demo profile.

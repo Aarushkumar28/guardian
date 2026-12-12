@@ -22,6 +22,7 @@ from guardian_api.live_paper import LiveFeed
 from guardian_api.main import create_app
 from guardian_api.market_data import HistoryWindow, MarketStore, ingest
 from guardian_api.settings import Settings
+from guardian_api.unified_paper import read_book, risk_view
 from guardian_delta.live import CandleProgress, candle_update
 
 
@@ -254,3 +255,36 @@ def test_socket_disconnect_reopens_with_new_progress(
                 await task
 
     asyncio.run(scenario())
+
+
+def test_dashboard_reads_the_same_four_finalized_marks_as_the_ledger(tmp_path: Path) -> None:
+    paper = PaperDesk(MarketStore(tmp_path / "market.db"), tmp_path / "paper.db")
+    paper.recover()
+    symbols = ("BTCUSD", "ETHUSD", "SOLUSD", "XRPUSD")
+    now = [float(START - 1)]
+    feed = LiveFeed(paper, enabled=True, reader=Tape(), clock=lambda: now[0], symbols=symbols)
+    session = feed.start()
+    cutoff = START + STEP
+    now[0] = cutoff + 8
+    progress = CandleProgress(symbols=symbols)
+    for symbol in symbols[:-1]:
+        sample = candle_update(update(symbol, cutoff))
+        assert sample is not None
+        progress.observe(sample)
+    feed.synchronize(session["id"], progress)
+    assert feed.market_snapshot()["as_of"] is None
+    sample = candle_update(update(symbols[-1], cutoff))
+    assert sample is not None
+    progress.observe(sample)
+    feed.synchronize(session["id"], progress)
+    market = feed.market_snapshot()
+    assert market["as_of"] == cutoff
+    assert market["prices"] == {
+        symbol: bar["close"] for symbol, bar in paper.session()["market"].items()
+    }
+    assert all(market["series"][symbol][-1]["ts"] == cutoff for symbol in symbols)
+    with paper.store.open() as db:
+        risk = risk_view(read_book(db, int(now[0])))
+    assert risk["quotes"] == market["prices"]
+    assert risk["market_as_of"] == market["as_of"]
+    assert risk["quote_status"] is None

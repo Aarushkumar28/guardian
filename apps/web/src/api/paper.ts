@@ -46,6 +46,12 @@ export type LiveFeedState = {
   missing_candle_open: number | null;
 };
 
+export type LiveMarket = LiveFeedState & {
+  as_of: number | null;
+  prices: Record<string, number>;
+  series: Record<string, { ts: number; value: number }[]>;
+};
+
 export type PaperMark = {
   ts: number;
   equity: number;
@@ -176,6 +182,8 @@ export type PaperRisk = {
   market_as_of: number | null;
   quote_status: string | null;
   quotes: Partial<Record<ManualIntent["symbol"], number>>;
+  execution_mode?: PaperExecution | null;
+  drawdown?: number | null;
   report: {
     es95: number;
     ci_low: number;
@@ -266,6 +274,8 @@ export const paperApi = {
     config: Record<string, number>;
     request_id: string;
   }) => request<PaperInstance>("/historical-paper/subscriptions", body),
+  liveMarket: (signal?: AbortSignal) =>
+    request<LiveMarket>("/live-paper/market", undefined, "GET", signal),
   liveStatus: (signal?: AbortSignal) =>
     request<LiveFeedState>("/live-paper/status", undefined, "GET", signal),
   startLive: () =>

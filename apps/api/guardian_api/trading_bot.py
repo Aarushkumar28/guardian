@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 
 from fastapi import APIRouter
@@ -12,6 +13,7 @@ from guardian_api.custom_store import CustomStore, saved_rule, validate_configur
 from guardian_api.desk import DeskError
 from guardian_api.historical_paper import PaperDesk
 from guardian_api.marketplace import BacktestRequest, backtestable, run_summary, start_backtest
+from guardian_api.unified_paper import assess, marketplace_fit, read_book
 
 
 class Activation(BaseModel):
@@ -19,6 +21,10 @@ class Activation(BaseModel):
     allocated_capital: float = Field(ge=1, le=50_000)
     session_id: str = Field(min_length=1, max_length=80)
     request_id: str = Field(min_length=1, max_length=80)
+
+
+class FitInput(BaseModel):
+    allocated_capital: float = Field(ge=1, le=50_000, allow_inf_nan=False)
 
 
 def trading_bot_router(paper: PaperDesk) -> APIRouter:
@@ -75,6 +81,21 @@ def trading_bot_router(paper: PaperDesk) -> APIRouter:
         if prepared[0].spec.source_type != "custom":
             raise DeskError(404, "custom_version_not_found")
         return run_summary(start_backtest(paper.market, request, strategy_id, prepared))
+
+    @routes.post("/{strategy_id}/versions/{version}/fit")
+    def fit(strategy_id: str, version: str, body: FitInput) -> dict[str, Any]:
+        if not strategy_id.startswith("custom-"):
+            raise DeskError(404, "custom_version_not_found")
+        with paper.store.open() as db:
+            rule, config = saved_rule(db, strategy_id, version, {})
+            book = read_book(db, int(datetime.now(UTC).timestamp()))
+        base = assess(book, book.positions) if book.market and not book.unavailable else None
+        return marketplace_fit(
+            book,
+            rule.spec.instrument,
+            config.model_copy(update={"initial_capital": body.allocated_capital}),
+            base,
+        )
 
     @routes.post("/{strategy_id}/versions/{version}/activate")
     def activate(strategy_id: str, version: str, body: Activation) -> dict[str, Any]:

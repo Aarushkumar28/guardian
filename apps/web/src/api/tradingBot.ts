@@ -1,3 +1,4 @@
+import type { BookFit } from "./marketplace";
 import { request } from "./client";
 import type { Backtest, MarketData } from "./marketplace";
 
@@ -88,6 +89,8 @@ export const botApi = {
     version: string,
     input: { dataset_id: string; start: number; end: number },
   ) => request<Backtest>(`${versionPath(id, version)}/backtests`, input),
+  fit: (id: string, version: string, allocated_capital: number) =>
+    request<BookFit>(`/trading-bot/${id}/versions/${version}/fit`, { allocated_capital }),
   activate: (
     id: string,
     version: string,

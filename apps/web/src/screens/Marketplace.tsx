@@ -300,7 +300,7 @@ function useSubscriptionFit(id: string) {
   return useQuery({
     queryKey: [...PAPER_QUERY, "subscription-fit", id, risk.data?.snapshot_id],
     queryFn: () => marketplace.subscriptionFit(id),
-    enabled: !!risk.data?.snapshot_id,
+    enabled: !!risk.data?.snapshot_id && risk.data.execution_mode !== "live_paper",
     staleTime: Infinity,
   });
 }
@@ -323,6 +323,7 @@ function SubscriptionForm({
   const [editedCapital, setEditedCapital] = useState<string>();
   const queries = useQueryClient();
   const risk = usePaperRisk();
+  const live = risk.data?.execution_mode === "live_paper";
   const [error, setError] = useState<unknown>(null);
   const [validation, setValidation] = useState("");
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
@@ -370,7 +371,7 @@ function SubscriptionForm({
   }
 
   async function subscribe() {
-    if (!review?.fit.can_reserve || pending || changedBook) return;
+    if (!review?.fit.can_reserve || pending || changedBook || (live && review.fit.status !== "estimated")) return;
     setError(null);
     setPending(true);
     try {
@@ -585,7 +586,7 @@ function SubscriptionForm({
           )}
           <button
             type="button"
-            disabled={pending || changedBook || !review.fit.can_reserve}
+            disabled={pending || changedBook || !review.fit.can_reserve || (live && review.fit.status !== "estimated")}
             onClick={() => void subscribe()}
           >
             {review.fit.status === "estimated"
@@ -845,6 +846,13 @@ export function Marketplace({
   onCompare?: (id: string) => void;
 }) {
   const [selected, setSelected] = useState<string | null>(null);
+  const risk = usePaperRisk();
+  const live = risk.data?.execution_mode === "live_paper";
+  const liveFits = useQuery({
+    queryKey: [...PAPER_QUERY, "live-marketplace-fit", risk.data?.snapshot_id, risk.data?.quote_status],
+    queryFn: ({ signal }) => marketplace.fits(signal),
+    enabled: live,
+  });
   const catalog = useQuery({
     queryKey: ["marketplace"],
     queryFn: ({ signal }) => marketplace.catalogue(signal),
@@ -863,14 +871,34 @@ export function Marketplace({
     return (
       <Failure error={catalog.error} retry={() => void catalog.refetch()} />
     );
+  if (live) return (
+    <div className="algo-grid live-marketplace-grid">
+      {catalog.data.items.map((item) => {
+        const fit = liveFits.data?.items[item.strategy_id];
+        return (
+          <article className="panel" key={item.strategy_id}>
+            <small>{item.instrument} · {item.category}</small>
+            <h3>{item.name}</h3>
+            {item.backtest?.sparkline?.length ? (
+              <EquityCurve compact points={item.backtest.sparkline} />
+            ) : null}
+            {item.backtest && <p className="muted">Backtest {rate.format(item.backtest.total_return)}</p>}
+            {fit && <FitChip fit={fit} />}
+            <button type="button" onClick={() => setSelected(item.strategy_id)}>Check strategy</button>
+          </article>
+        );
+      })}
+    </div>
+  );
   return (
     <section className="panel market-table market-directory">
       <div className="market-directory-heading">
         <div>
           <h3>Strategy directory</h3>
           <p className="muted">
-            Simulated execution on observed Delta India candles. Fit compares
-            recorded strategy returns with your subscribed strategies.
+            {live
+              ? "Live fit estimates what a target-sized entry would add to your current paper book. Backtests are shown separately."
+              : "Simulated execution on observed Delta India candles. Fit compares recorded strategy returns with your subscribed strategies."}
           </p>
         </div>
       </div>

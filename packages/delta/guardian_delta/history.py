@@ -7,6 +7,8 @@ from collections.abc import Callable
 
 import httpx
 
+from guardian_delta.live import WORKSPACE_SYMBOLS
+
 DELTA_INDIA = "https://api.india.delta.exchange"
 CANDLE_PATH = "/v2/history/candles"
 
@@ -65,8 +67,8 @@ class DeltaHistory:
         raise AssertionError("request loop exhausted")
 
     def product(self, symbol: str) -> object:
-        if symbol not in ("BTCUSD", "ETHUSD"):
-            raise DeltaReadError("instrument must be BTCUSD or ETHUSD")
+        if symbol not in WORKSPACE_SYMBOLS:
+            raise DeltaReadError("unsupported public perpetual")
         return self._get(f"/v2/products/{symbol}")
 
     def page(self, symbol: str, resolution: str, start: int, stop: int) -> list[object]:

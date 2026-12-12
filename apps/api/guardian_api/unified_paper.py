@@ -53,6 +53,7 @@ class PaperBook:
     revision: str
     fill_count: int
     unavailable: str | None
+    drawdown: float | None = None
 
     @property
     def budget(self) -> float:
@@ -124,8 +125,16 @@ def read_book(db: sqlite3.Connection, now: int) -> PaperBook:
                 or not 0 <= now - session["cursor"] <= 2 * STEP
             ):
                 unavailable = "paper_quote_stale"
+    drawdown = None
+    if session is not None and market is not None:
+        historical_peak = db.execute(
+            "SELECT MAX(json_extract(body,'$.equity')) FROM paper_account_marks WHERE session_id=?",
+            (session["id"],),
+        ).fetchone()[0]
+        peak = max(account["initial_capital"], account["equity"], historical_peak or 0)
+        drawdown = (peak - account["equity"]) / peak
     return PaperBook(
-        session, account, contracts, positions, market, revision, fill_count, unavailable
+        session, account, contracts, positions, market, revision, fill_count, unavailable, drawdown
     )
 
 
@@ -158,6 +167,8 @@ def risk_view(book: PaperBook) -> dict[str, Any]:
         "account": book.account,
         "session_id": book.session["id"] if book.session else None,
         "market_as_of": book.session["cursor"] if book.market and book.session else None,
+        "execution_mode": book.session["execution_mode"] if book.session else None,
+        "drawdown": book.drawdown,
         "quotes": {symbol: book.market.spot[c.underlying] for symbol, c in book.contracts.items()}
         if book.market
         else {},
