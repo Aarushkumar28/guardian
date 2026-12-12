@@ -1,10 +1,10 @@
 services:
   - type: web
-    name: guardian-paper-demo
+    name: guardian-paper-v2
     runtime: docker
     plan: free
     region: singapore
-    branch: codex/guardian-release
+    branch: main
     dockerfilePath: ./infra/Dockerfile.render
     autoDeployTrigger: "off"
     healthCheckPath: /api/healthz
