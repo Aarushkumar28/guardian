@@ -44,7 +44,7 @@ function Transport() {
               .toISOString()
               .slice(0, 16)
               .replace("T", " ")}{" "}
-            UTC
+            UTC · simulation clock
           </time>
           <button
             disabled={controls.isPending}

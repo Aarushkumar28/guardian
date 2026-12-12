@@ -55,6 +55,46 @@ export type Cut = {
   gross_before: number;
   gross_after: number;
   estimated_cost: number;
+  reason?: string;
+
+  percent?: number;
+  target?: string;
+  net_before: number;
+  net_after: number;
+  market_as_of?: number;
+  marks?: Record<string, number>;
+};
+export type Receipt = {
+  fills: {
+    strategy?: string;
+    order_id: number;
+    contracts: number;
+    price: number;
+    fee: number;
+    slippage_cost: number;
+    ts: number;
+  }[];
+  actual_es: number;
+  actual_gross: number;
+  actual_net?: number;
+  actual_cost?: number;
+  entries_paused?: string[];
+  executed_at?: number;
+  proposal?: Cut;
+  snapshot_id: string;
+};
+export type Research = {
+  id: string;
+  metrics: {
+    total_return: number;
+    max_drawdown: number;
+    completed_trades: number;
+    win_rate: number | null;
+  };
+  returns: number[];
+  volatility: number | null;
+  sharpe: number | null;
+  equity: { ts: number; value: number }[];
 };
 export const experience = {
   frame: (signal?: AbortSignal) =>
@@ -70,16 +110,20 @@ export const experience = {
     window = 30,
     left?: string,
     right?: string,
+    minutes = 60,
+    days = 7,
   ) =>
     request<Relationships>(
       "/experience/relationships?" +
         new URLSearchParams({
           method,
           window: String(window),
+          minutes: String(minutes),
+          days: String(days),
           ...(left && right ? { left, right } : {}),
         }),
     ),
-  shock: (symbol: string, move: number, cut?: Cut) =>
+  shock: (symbol: string, move: number, cut?: Cut, second?: number) =>
     request<{
       pnl: number;
       rows: Record<string, number>;
@@ -94,6 +138,9 @@ export const experience = {
           symbol,
           move: String(move),
           ...(cut ? { kind: cut.kind, revision: cut.snapshot_id } : {}),
+          ...(cut?.percent ? { percent: String(cut.percent) } : {}),
+          ...(cut?.target ? { target: cut.target } : {}),
+          ...(second !== undefined ? { second_move: String(second) } : {}),
         }),
     ),
   shockPresets: () =>
@@ -140,19 +187,33 @@ export const experience = {
     request<{ snapshot_id: string; as_of: number | null; options: Cut[] }>(
       "/experience/reduction/options",
     ),
-  previewCut: (kind: ReductionKind) =>
+  previewCut: (revision: string, percent: number, target: string) =>
     request<{ suggestion: Cut | null }>(
-      `/experience/reduction/preview?kind=${kind}`,
-      {},
+      "/experience/reduction/quote?" +
+        new URLSearchParams({
+          revision,
+          percent: String(percent),
+          ...(target ? { target } : {}),
+        }),
     ),
-  approveCut: (snapshot_id: string, kind: ReductionKind) =>
-    request<{ fills: unknown[]; actual_es: number; actual_gross: number }>(
-      "/experience/reduction/approve",
-      {
-        snapshot_id,
-        kind,
-      },
+  approveCut: (cut: Cut) =>
+    request<Receipt>("/experience/reduction/approve", {
+      snapshot_id: cut.snapshot_id,
+      kind: cut.kind,
+      percent: cut.percent,
+      target: cut.target,
+    }),
+  analytics: () =>
+    request<{
+      count: number;
+      snapshot_id?: string;
+      distribution: { start: number; body: number; tail: number }[];
+    }>("/experience/analytics"),
+  research: () =>
+    request<{ items: Research[]; start: number; end: number }>(
+      "/experience/research",
     ),
+  audit: () => request<{ items: Receipt[] }>("/experience/reduction/audit"),
 };
 export function useFrame() {
   return useQuery({
@@ -192,6 +253,9 @@ export type Relationship = {
   count: number;
   reason: string | null;
   equity?: { ts: number; left: number; right: number }[];
+  returns?: [number, number, number][];
+  joint_losses?: number;
+  downside?: { value: number | null; count: number };
   rolling?: [number, number | null][];
 };
 export type Relationships = {

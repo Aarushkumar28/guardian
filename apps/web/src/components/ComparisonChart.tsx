@@ -17,6 +17,7 @@ export function ComparisonChart({
   series: {
     label: string;
     color: string;
+    markers?: boolean;
     points: { ts: number; value: number | null }[];
   }[];
 }) {
@@ -40,6 +41,8 @@ export function ComparisonChart({
     for (const line of series) {
       const plot = chart.addSeries(LineSeries, {
         color: line.color,
+        lineVisible: !line.markers,
+        pointMarkersVisible: !!line.markers,
         lastValueVisible: false,
         priceLineVisible: false,
       });

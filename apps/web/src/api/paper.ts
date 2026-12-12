@@ -186,6 +186,8 @@ export type PaperRisk = {
   drawdown?: number | null;
   report: {
     es95: number;
+    var95: number;
+
     ci_low: number;
     ci_high: number;
     contributions: Record<string, number>;

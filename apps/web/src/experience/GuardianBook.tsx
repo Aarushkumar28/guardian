@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ActionError } from "../components/DeskUI";
 import { ComparisonChart } from "../components/ComparisonChart";
 import { PAPER_QUERY } from "../api/paper";
-import { Intelligence } from "../screens/Intelligence";
+import { ProTerminal } from "./ProTerminal";
 import { MarkedAmount } from "./MarkedAmount";
 import { exposureGroups } from "./exposureGroups";
 import { GuardianNetwork } from "./GuardianNetwork";
@@ -15,7 +15,7 @@ import {
   pct,
   useFrame,
   type Cut,
-  type ReductionKind,
+  type Receipt,
   type GuardianSnapshot,
 } from "./api";
 
@@ -293,8 +293,17 @@ function Timeline({ book }: { book: GuardianSnapshot }) {
     </section>
   );
 }
-function Stress({ book, cut }: { book: GuardianSnapshot; cut?: Cut }) {
+function Stress({
+  book,
+  cut,
+  pro = false,
+}: {
+  book: GuardianSnapshot;
+  cut?: Cut;
+  pro?: boolean;
+}) {
   const [symbol, setSymbol] = useState("BTCUSD");
+  const [second, setSecond] = useState<number>();
   const [move, setMove] = useState(-10);
   const [reference, selectReference] = useState<number>();
   const shock = useQuery({
@@ -305,9 +314,18 @@ function Stress({ book, cut }: { book: GuardianSnapshot; cut?: Cut }) {
       move,
       book.snapshot_id,
       cut?.kind,
+      cut?.percent,
+      cut?.target,
+      second,
       cut?.snapshot_id,
     ],
-    queryFn: () => experience.shock(symbol, move / 100, cut),
+    queryFn: () =>
+      experience.shock(
+        symbol,
+        move / 100,
+        cut,
+        second === undefined ? undefined : second / 100,
+      ),
   });
   const presets = useQuery({
     queryKey: ["guardian", "shock-presets"],
@@ -385,6 +403,30 @@ function Stress({ book, cut }: { book: GuardianSnapshot; cut?: Cut }) {
           </button>
         )}
       </div>
+      {pro && (
+        <div className="g-controls">
+          <label>
+            <input
+              type="checkbox"
+              checked={second !== undefined}
+              onChange={(e) => setSecond(e.target.checked ? -10 : undefined)}
+            />{" "}
+            Add {symbol === "BTCUSD" ? "ETH" : "BTC"} shock
+          </label>
+          {second !== undefined && (
+            <label>
+              Second price move · {second}%{" "}
+              <input
+                type="range"
+                min={-50}
+                max={50}
+                value={second}
+                onChange={(e) => setSecond(Number(e.target.value))}
+              />
+            </label>
+          )}
+        </div>
+      )}
       {reference && (
         <p>
           Observed move on{" "}
@@ -444,6 +486,7 @@ function Stress({ book, cut }: { book: GuardianSnapshot; cut?: Cut }) {
               Preview an intervention to compare it under this same shock.
             </small>
           )}
+          {pro && <DetailsSensitivity exposure={s.exposure} />}
           <h3>Strategy P&amp;L</h3>
           <Bars
             rows={Object.entries(s.rows).map(([id, value]) => ({
@@ -498,6 +541,20 @@ function Stress({ book, cut }: { book: GuardianSnapshot; cut?: Cut }) {
   );
 }
 
+function DetailsSensitivity({ exposure }: { exposure: number }) {
+  return (
+    <details>
+      <summary>Selected asset sensitivity</summary>
+      <Bars
+        rows={[-0.2, -0.1, 0.1, 0.2].map((move) => ({
+          name: pct(move) + " move",
+          value: move * exposure,
+        }))}
+      />
+      <small>Other prices held fixed.</small>
+    </details>
+  );
+}
 function Mitigation({
   book,
   locked,
@@ -513,171 +570,283 @@ function Mitigation({
 }) {
   const frame = useFrame().data;
   const cache = useQueryClient();
-  const [result, setResult] = useState<{
-    fills: number;
-    es: number;
-    gross: number;
-    before: number;
-  }>();
-  const action = useMutation({
-    mutationFn: async (kind: ReductionKind | "approve") => {
-      if (kind === "approve" && cut) {
-        const receipt = await experience.approveCut(cut.snapshot_id, cut.kind);
-        setResult({
-          fills: receipt.fills.length,
-          es: receipt.actual_es,
-          gross: receipt.actual_gross,
-          before: cut.before,
-        });
-        setCut(undefined);
-      } else if (kind !== "approve") {
-        setResult(undefined);
-        setCut((await experience.previewCut(kind)).suggestion);
-      }
+  const [percent, setPercent] = useState(cut?.percent ?? 50);
+  const [target, setTarget] = useState(cut?.target ?? "");
+  const [result, setResult] = useState<Receipt>();
+  const [frozen, setFrozen] = useState(!!cut);
+  const eligible = book.account.positions.filter(
+    (p) => p.strategy_id !== "MANUAL" && p.contracts > 0,
+  );
+  const preview = useQuery({
+    queryKey: ["guardian", "studio", book.snapshot_id, percent, target],
+    queryFn: () => experience.previewCut(book.snapshot_id, percent, target),
+    enabled: frozen && frame?.state === "paused" && !!eligible.length,
+    staleTime: Infinity,
+  });
+  const freeze = useMutation({
+    mutationFn: () => experience.control("pause"),
+    onSuccess: async () => {
+      await cache.invalidateQueries({ queryKey: ["experience", "frame"] });
+      setFrozen(true);
+      setCut(undefined);
+      setResult(undefined);
+    },
+  });
+  const approval = useMutation({
+    mutationFn: experience.approveCut,
+    onSuccess: async (receipt) => {
+      setResult(receipt);
+      setCut(undefined);
+      setFrozen(false);
       await Promise.all(
-        [["guardian", "snapshot"], PAPER_QUERY, ["experience", "frame"]].map(
-          (queryKey) => cache.invalidateQueries({ queryKey }),
+        [["guardian"], PAPER_QUERY, ["experience", "frame"]].map((queryKey) =>
+          cache.invalidateQueries({ queryKey }),
         ),
       );
     },
   });
-  const choices = useReductionOptions(book);
-  const eligible = book.account.positions.some(
-    (p) => p.strategy_id !== "MANUAL" && p.contracts > 0,
-  );
-  const options = eligible ? choices.data?.options : [];
+  const quote = preview.data?.suggestion ?? (frozen ? undefined : cut);
+  const ready =
+    quote &&
+    frame?.state === "paused" &&
+    book.snapshot_id === quote.snapshot_id &&
+    !locked;
+  const breach = book.report && book.report.es95 > book.budget;
   return (
     <section className="guardian-stack">
-      <h2>Guardian interventions</h2>
-      {choices.data?.as_of && eligible && (
-        <small>
-          Estimates at{" "}
-          {new Date(choices.data.as_of * 1000)
-            .toISOString()
-            .slice(0, 16)
-            .replace("T", " ")}{" "}
-          UTC. Preview checks the current book.
-        </small>
-      )}
-      {options?.length === 0 && (
-        <div className="flow-empty">
-          No eligible reduction lowers estimated tail loss. Manual positions are
-          suggestion-only.
-        </div>
-      )}
-      <div className="g-two">
-        {options?.map((option) => {
-          const kind = option.kind;
-          return (
-            <article className="intervention-choice" key={kind}>
-              <small>Reduce-only · paper</small>
-              <h3>
-                {kind === "trim"
-                  ? "Trim open positions"
-                  : "Close strategy positions"}
-              </h3>
-              <p>
-                {Object.keys(option.cuts)
-                  .map((k) => book.names[k] ?? k)
-                  .join(" · ")}
-              </p>
-              <p>
-                {kind === "trim"
-                  ? "Keep part of each eligible position."
-                  : "Remove eligible strategy exposure."}{" "}
-                Approval also pauses affected entries.
-              </p>
-              <div className="option-impact">
-                <strong>{pct(1 - option.after / option.before)}</strong> lower
-                projected tail loss
-              </div>
-              <p>
-                {cash(option.before)} → {cash(option.after)} remaining
-              </p>
-              <p>
-                Gross {cash(option.gross_before)} → {cash(option.gross_after)} ·
-                Estimated cost {cash(option.estimated_cost)}
-              </p>
-              <button
-                disabled={locked || action.isPending}
-                onClick={() => action.mutate(kind)}
-              >
-                Pause replay &amp; preview {kind}
-              </button>
-            </article>
-          );
-        })}
+      <div className="g-insight">
+        <h2>Risk Optimization Studio</h2>
+        <p>
+          {breach
+            ? "Estimated tail loss exceeds the portfolio limit."
+            : book.report
+              ? "Your current risk estimate requires no immediate intervention under the configured limit."
+              : "A current risk estimate is unavailable."}
+        </p>
       </div>
-      <ActionError error={choices.error} />
-      {eligible && choices.isPending && (
-        <p role="status">Checking feasible reductions…</p>
-      )}
-      {cut && (
-        <section className="cut-review">
-          <small>
-            Projection ·{" "}
-            {Object.keys(cut.cuts)
-              .map((k) => book.names[k] ?? k)
-              .join(", ")}
-          </small>
-          <h2>
-            {pct((cut.before - cut.after) / cut.before)} less estimated tail
-            loss
-          </h2>
-          <Bars
-            rows={[
-              { name: "Current tail loss", value: cut.before },
-              { name: "Projected remaining loss", value: cut.after },
-            ]}
-          />
-          <Bars
-            rows={[
-              { name: "Current gross exposure", value: cut.gross_before },
-              { name: "Projected exposure", value: cut.gross_after },
-            ]}
-          />
-          <p>
-            {cash(cut.estimated_cost)} estimated fees and slippage. Next-fill
-            prices can differ.
-          </p>
-          <button onClick={scenarios}>Compare market shock</button>
-          <button
-            className="action"
-            disabled={
-              locked ||
-              action.isPending ||
-              frame?.state !== "paused" ||
-              book.snapshot_id !== cut.snapshot_id
-            }
-            onClick={() => action.mutate("approve")}
-          >
-            Approve simulated {cut.kind}
-          </button>
-          {book.snapshot_id !== cut.snapshot_id && (
-            <p>Portfolio changed. Preview again.</p>
+      <div className="v4-grid">
+        <section className="g-panel v4-stack">
+          <h3>Reduction objective</h3>
+          <label>
+            Target{" "}
+            <select
+              value={target}
+              disabled={approval.isPending}
+              onChange={(e) => {
+                setTarget(e.target.value);
+                setCut(undefined);
+              }}
+            >
+              <option value="">Proportional reduction</option>
+              <option value="concentration">
+                Reduce the largest remaining asset exposure
+              </option>
+              <option value="auto">
+                Evaluate candidates against the risk limit
+              </option>
+              {eligible.map((p) => (
+                <option
+                  value={p.strategy_instance_id}
+                  key={p.strategy_instance_id}
+                >
+                  Reduce {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Desired reduction · {percent}%{" "}
+            <input
+              type="range"
+              min={1}
+              max={100}
+              value={percent}
+              disabled={approval.isPending}
+              onChange={(e) => {
+                setPercent(Number(e.target.value));
+                setCut(undefined);
+              }}
+            />
+          </label>
+          <div className="g-controls">
+            {[25, 50, 75, 100].map((n) => (
+              <button
+                key={n}
+                aria-pressed={percent === n}
+                disabled={approval.isPending}
+                onClick={() => {
+                  setPercent(n);
+                  if (n === 100) setTarget("");
+                  setCut(undefined);
+                }}
+              >
+                {n === 100 ? "Emergency exit" : n + "%"}
+              </button>
+            ))}
+          </div>
+          {target === "concentration" && (
+            <small>
+              Among eligible cuts within the risk limit, favors the smallest
+              remaining gross exposure in the largest asset. If none meet the
+              limit, compares all eligible cuts.
+            </small>
           )}
+          <p>
+            Reductions round down to whole contract lots. Approval pauses
+            entries for affected strategies.
+          </p>
+          {target === "auto" && (
+            <small>
+              Compares one cut per strategy among the six largest eligible
+              positions and a proportional cut. Among quotes within budget it
+              favors fewer affected strategies and lower costs. Otherwise it
+              shows the lowest remaining estimate.
+            </small>
+          )}
+          {!eligible.length ? (
+            <p>
+              No eligible automated positions. Manual trades remain under your
+              control.
+            </p>
+          ) : (
+            <button
+              disabled={freeze.isPending || approval.isPending}
+              onClick={() => freeze.mutate()}
+            >
+              {frozen && frame?.state === "paused"
+                ? "Refresh paused snapshot"
+                : "Pause replay & explore reductions"}
+            </button>
+          )}
+          <small>
+            Exploring freezes the simulation clock only. Strategy entries pause
+            after an approved fill.
+          </small>
+          {frozen && preview.isFetching && (
+            <p role="status">Recalculating projection…</p>
+          )}
+          {frozen && frame?.state !== "paused" && (
+            <p>Replay resumed. Pause it for a new quote.</p>
+          )}
+          {preview.data?.suggestion === null && frozen && (
+            <p>
+              No whole-lot cut for this selection reduces estimated tail loss.
+            </p>
+          )}
+          <ActionError
+            error={freeze.error ?? preview.error ?? approval.error}
+          />
+        </section>
+        {quote && (
+          <section className="g-panel v4-stack">
+            <h3>Projected portfolio</h3>
+            <VerticalComparison
+              before={quote.before}
+              after={quote.after}
+              label={book.horizon_days + "-day expected shortfall"}
+            />
+            <p>
+              Gross {cash(quote.gross_before)} → {cash(quote.gross_after)} · Net{" "}
+              {cash(quote.net_before)} → {cash(quote.net_after)}
+            </p>
+            <p>{cash(quote.estimated_cost)} estimated fees and slippage</p>
+            <p>
+              {Object.entries(quote.cuts)
+                .map(
+                  ([id, n]) =>
+                    (book.names[id] ?? id) + " · reduce " + n + " contracts",
+                )
+                .join(" / ")}
+            </p>
+            <div className="g-controls">
+              <button
+                disabled={!ready}
+                onClick={() => {
+                  setCut(quote);
+                  scenarios();
+                }}
+              >
+                Compare identical shock
+              </button>
+              <button
+                className="action"
+                disabled={!ready || approval.isPending}
+                onClick={() => approval.mutate(quote)}
+              >
+                Approve simulated reduction
+              </button>
+            </div>
+            {book.snapshot_id !== quote.snapshot_id && (
+              <p>Snapshot changed. Refresh the preview before approval.</p>
+            )}
+          </section>
+        )}
+      </div>
+      {result && (
+        <section className="g-panel v4-stack" role="status">
+          <h3>{result.fills.length} simulated fills confirmed</h3>
+          {result.proposal && (
+            <VerticalComparison
+              before={result.proposal.before}
+              after={result.actual_es}
+              label="Recalculated expected shortfall at next market mark"
+            />
+          )}
+          <p>
+            Remaining gross {cash(result.actual_gross)} · net{" "}
+            {cash(result.actual_net ?? 0)} · actual fees and slippage{" "}
+            {cash(result.actual_cost ?? 0)}
+          </p>
+          {result.proposal && (
+            <p>
+              At the original marks, gross exposure would be{" "}
+              {cash(result.proposal.gross_after)} after the confirmed contract
+              reductions.
+            </p>
+          )}
+          <ul>
+            {result.fills.map((f) => (
+              <li key={(f.strategy ?? "") + f.order_id}>
+                {book.names[f.strategy ?? ""] ?? f.strategy} · sold{" "}
+                {f.contracts} at {cash(f.price)} · entries paused
+              </li>
+            ))}
+          </ul>
         </section>
       )}
-      {cut === null && (
-        <p>No whole-contract reduction lowered estimated loss.</p>
-      )}
-      {result && (
-        <div className="g-insight" role="status">
-          <h3>{result.fills} simulated fills confirmed</h3>
-          <p>
-            Measured tail loss {cash(result.before)} → {cash(result.es)}.
-            Remaining gross exposure {cash(result.gross)} at the new mark.
-          </p>
-        </div>
-      )}
-      <small>
-        Preview pauses the replay clock. Strategy entries pause only on
-        approval.
-      </small>
-      <ActionError error={action.error} />
     </section>
   );
 }
+
+function VerticalComparison({
+  before,
+  after,
+  label,
+}: {
+  before: number;
+  after: number;
+  label: string;
+}) {
+  const max = Math.max(1, before, after);
+  return (
+    <figure className="v4-compare">
+      <figcaption>{label}</figcaption>
+      <div>
+        {[
+          ["Before", before],
+          ["After", after],
+        ].map(([name, value]) => (
+          <section key={name}>
+            <strong>{cash(Number(value))}</strong>
+            <i style={{ height: pct(Number(value) / max) }} />
+            <small>{name}</small>
+          </section>
+        ))}
+      </div>
+    </figure>
+  );
+}
+
 export function GuardianBook({ locked }: { locked: boolean }) {
   const [pro, setPro] = useState(
     () => localStorage.getItem("guardian-view-mode") === "pro",
@@ -730,51 +899,16 @@ export function GuardianBook({ locked }: { locked: boolean }) {
       {book && (
         <div key={pro ? "Pro" : view} className="guardian-content">
           {pro ? (
-            <div className="guardian-stack">
-              <GuardianNetwork book={book} advanced />
-              <details className="g-panel">
-                <summary>
-                  Calculation methodology &amp; exposure factors
-                </summary>
-                <p>
-                  Expected shortfall averages losses in the worst 5% of seeded
-                  scenarios over {book.horizon_days} days. Positive
-                  contributions add loss. The market shock holds positions
-                  fixed. Simulated execution excludes funding.
-                </p>
-                <p>
-                  {book.report
-                    ? cash(book.report.es95) +
-                      " estimated loss; bootstrap interval " +
-                      cash(book.report.ci_low) +
-                      " to " +
-                      cash(book.report.ci_high)
-                    : "No estimate available"}
-                  . Gross sums absolute marked dollars. Net sums signed dollars.
-                  Exposure overlap compares current factor directions.
-                  Historical correlations use paired hourly strategy returns
-                  with a minimum of 30 observations.
-                </p>
-                {book.exposures?.map((e) => (
-                  <p key={e.strategy_id}>
-                    {book.names[e.strategy_id] ?? e.strategy_id} ·{" "}
-                    {Object.entries(e.by_underlying)
-                      .map(([k, v]) => k + " delta " + cash(v.dollar_delta))
-                      .join(", ")}
-                  </p>
-                ))}
-              </details>
-              <details className="g-panel">
-                <summary>Historical stress testing</summary>
-                <Stress book={book} />
-              </details>
-              <details className="g-panel">
-                <summary>
-                  Saved runs, paper returns &amp; asset analysis
-                </summary>
-                <Intelligence />
-              </details>
-            </div>
+            <ProTerminal
+              book={book}
+              stress={
+                <Stress
+                  book={book}
+                  cut={cut?.snapshot_id === book.snapshot_id ? cut : undefined}
+                  pro
+                />
+              }
+            />
           ) : view === "Overview" ? (
             <Overview book={book} review={() => select("Interventions")} />
           ) : view === "Strategy Intelligence" ? (

@@ -1149,3 +1149,132 @@
     display: none;
   }
 }
+.v4-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  gap: 1rem;
+}
+.v4-stack {
+  display: grid;
+  align-content: start;
+  gap: 0.65rem;
+}
+.v4-stack input[type="range"] {
+  display: block;
+  width: 100%;
+  accent-color: #087e6f;
+}
+.v4-compare {
+  margin: 0.5rem 0;
+}
+.v4-compare > div {
+  display: flex;
+  gap: 1rem;
+  margin: 0.5rem 0;
+}
+.v4-compare section {
+  position: relative;
+  width: 45%;
+  height: 150px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-direction: column;
+  isolation: isolate;
+}
+.v4-compare section i {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: -1;
+  border-radius: 1rem;
+  background: #c7def5;
+  transition: height 0.3s;
+}
+.v4-compare section + section i {
+  background: #a3dfd1;
+}
+.v4-compare strong {
+  font-size: clamp(1.1rem, 2vw, 1.85rem);
+}
+.v4-compare small {
+  padding: 0.25rem;
+  background: #fff;
+  border-radius: 0.3rem;
+}
+.v4-metrics {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.7rem;
+}
+.v4-metrics dd {
+  font-size: 1.3rem;
+  font-weight: 700;
+  margin: 0;
+}
+.v4-hist {
+  display: flex;
+  gap: 3px;
+  align-items: stretch;
+  height: 130px;
+  margin: 0.6rem 0;
+  border-bottom: 1px solid #a5b2c4;
+}
+.v4-hist div {
+  flex: 1;
+  display: flex;
+  flex-direction: column-reverse;
+}
+.v4-hist i {
+  background: #79a7da;
+  border-radius: 3px 3px 0 0;
+}
+.v4-hist i + i {
+  background: #b64964;
+}
+.v4-strategy {
+  background: #eaf3fb;
+  border-radius: 1rem;
+  padding: 1rem;
+  margin: 0.5rem 0;
+}
+.v4-strategy + .v4-strategy {
+  background: #f1ebfa;
+}
+.v4-scale {
+  display: flex;
+  gap: 0.7rem;
+  align-items: center;
+  margin: 1rem 0;
+}
+.v4-scale div {
+  flex: 1;
+  position: relative;
+  height: 0.55rem;
+  border-radius: 0.5rem;
+  background: linear-gradient(90deg, #b68acb, #e9edf2, #619bdf);
+}
+.v4-scale i {
+  position: absolute;
+  top: -0.2rem;
+  width: 5px;
+  height: 0.95rem;
+  background: #24394d;
+  transform: translateX(-50%);
+  border-radius: 3px;
+}
+.v4-scatter {
+  width: min(100%, 430px);
+  display: block;
+  margin: 0.6rem 0;
+  background: #f4f7fa;
+}
+@media (max-width: 720px) {
+  .v4-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .v4-compare section i {
+    transition: none;
+  }
+}
