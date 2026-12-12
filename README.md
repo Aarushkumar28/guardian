@@ -71,6 +71,6 @@ Use **Trade** for manual positions in the shared paper account. **Guardian** che
 
 [Open the hosted Guardian demo](https://guardian-paper-demo.onrender.com/). On a cold start, Render has to wake the instance and Guardian has to rebuild the synthetic replay cache. The live paper feed is enabled. No historical datasets ship with the hosted image, so historical paper replay and backtests require a local installation with ingested data.
 
-Deploy the demo branch as a Docker web service with `infra/Dockerfile.render` and health check `/api/healthz`. One process serves the browser, the same-origin `/api` and the live feed. Use the Free instance and a fresh filesystem. The hosted paper account is shared, starts empty, and loses state on restart. Leave exchange and gate credentials unset. The local Docker Compose demo and its volume remain the persistent local option.
+Deploy the demo branch as a Docker web service with `infra/Dockerfile.render` and health check `/api/healthz`. One process serves the browser, the same-origin `/api` and the shared market replay from the bundled four-asset Delta India recording. Use the Free instance and a fresh filesystem. The hosted paper account is shared, starts empty, and loses state on restart. Leave exchange and gate credentials unset. The local Docker Compose demo and its volume remain the persistent local option.
 
 The [Render setup link](https://render.com/deploy?repo=https%3A%2F%2Fgithub.com%2FAarushkumar28%2FCarni-4%2Ftree%2Fcodex%2Fphase5-render-demo) opens the free demo Blueprint from the dedicated branch.
