@@ -168,7 +168,7 @@ def create_app(settings: Settings | None = None, *, catalog: Catalog | None = No
     application.include_router(
         marketplace_router(resolved.market_db_path, paper.subscribed_ids, paper.owns_custom)
     )
-    application.include_router(paper_router(paper))
+    application.include_router(paper_router(paper, live_only=resolved.live_workspace))
     application.include_router(paper_demo_router(paper, resolved))
     application.include_router(webhook_router(paper, resolved))
     application.include_router(live_paper_router(live_feed))

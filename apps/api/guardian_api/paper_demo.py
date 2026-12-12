@@ -155,6 +155,8 @@ def paper_demo_router(paper: PaperDesk, settings: Settings) -> APIRouter:
 
     @routes.post("/open")
     def open_demo(request: Request) -> dict[str, Any]:
+        if settings.live_workspace:
+            raise DeskError(409, "recorded_replay_disabled_in_live_workspace")
         desk: Desk = request.app.state.desk
         with desk.lock:
             if desk.settings["kill_switch"]:

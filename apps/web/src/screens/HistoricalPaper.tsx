@@ -635,7 +635,9 @@ function PaperInstanceDetail({ id }: { id: string }) {
 
 export function MyStrategies({
   onCompare,
+  liveOnly = false,
 }: {
+  liveOnly?: boolean;
   onCompare?: (
     id: string,
     otherId: string | undefined,
@@ -673,11 +675,11 @@ export function MyStrategies({
         <Failure error={session.error} retry={() => void session.refetch()} />
       ) : (
         <>
-          <LiveClock session={live} />
-          <HistoricalClock
+          {!liveOnly && <LiveClock session={live} />}
+          {!liveOnly && <HistoricalClock
             session={current?.execution_mode === "live_paper" ? null : current}
             switching={Boolean(live)}
-          />
+          />}
         </>
       )}
       <section className="panel market-table">

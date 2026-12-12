@@ -7,6 +7,7 @@ from typing import Annotated, Any, Literal
 from fastapi import APIRouter, Query
 from pydantic import BaseModel, ConfigDict, Field
 
+from guardian_api.desk import DeskError
 from guardian_api.historical_paper import PaperDesk
 from guardian_api.marketplace import Digest
 
@@ -42,7 +43,7 @@ class SessionControl(PaperInput):
     speed: int | None = Field(default=None, ge=1, le=60)
 
 
-def paper_router(paper: PaperDesk) -> APIRouter:
+def paper_router(paper: PaperDesk, *, live_only: bool = False) -> APIRouter:
     routes = APIRouter(prefix="/historical-paper", tags=["Historical paper replay"])
 
     @routes.get("/datasets")
@@ -63,6 +64,8 @@ def paper_router(paper: PaperDesk) -> APIRouter:
 
     @routes.post("/sessions")
     def create_session(body: SessionInput) -> dict[str, Any] | None:
+        if live_only:
+            raise DeskError(409, "recorded_replay_disabled_in_live_workspace")
         return paper.new_session(body.datasets, body.start, body.end)
 
     @routes.post("/session/control")

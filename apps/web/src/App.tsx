@@ -348,6 +348,7 @@ export default function App() {
                 <details className="panel">
                   <summary>Account and replay details</summary>
                   <MyStrategies
+                    liveOnly={liveWorkspace}
                     onCompare={(id, otherId, mode) => {
                       setSeed({ id, otherId, mode });
                       setScreen("Guardian Report");
