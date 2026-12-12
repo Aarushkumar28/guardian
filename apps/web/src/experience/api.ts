@@ -97,6 +97,7 @@ export type Research = {
   equity: { ts: number; value: number }[];
 };
 export const experience = {
+  reset: () => request<{ session_id: string }>("/experience/reset", {}),
   frame: (signal?: AbortSignal) =>
     request<Frame>("/experience/market", undefined, "GET", signal),
   control: (action: "play" | "pause" | "speed", speed?: number) =>

@@ -11,6 +11,7 @@ from itertools import combinations
 from pathlib import Path
 from statistics import mean, stdev
 from typing import Any, Literal
+from uuid import uuid4
 
 from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel, Field
@@ -31,7 +32,7 @@ from guardian_api.intelligence import mark, normalized_equity, thin
 from guardian_api.market_data import Candle, Contract, HistoryWindow, MarketStore, ingest
 from guardian_api.marketplace import equity_samples
 from guardian_api.paper_demo import proposal, queue_cuts
-from guardian_api.paper_storage import MODE, STEP, dump
+from guardian_api.paper_storage import ACCOUNT_ID, MODE, STEP, dump
 from guardian_api.strategy_registry import resolve
 from guardian_api.unified_paper import PaperBook, assess, marketplace_fit, read_book, risk_view
 from guardian_risk.linear_stress import fixed_shock, hourly_book_volatility
@@ -294,6 +295,53 @@ def experience_router(paper: ExperienceDesk) -> APIRouter:
         session = paper.session()
         assert session is not None
         return paper.control_session(body.action, session["id"], None, 1, body.speed)
+
+    @router.post("/reset")
+    def reset(request: Request) -> dict[str, Any]:
+        """Start a fresh simulated paper book while retaining strategy definitions and receipts."""
+        with request.app.state.desk.lock, paper.store.open(write=True) as db:
+            row = current_session(db)
+            assert row is not None
+            if row["execution_mode"] != MODE or row["start"] != paper.tape.opening - STEP:
+                raise DeskError(409, "paper_session_required")
+            key = uuid4().hex
+            db.execute(
+                """INSERT INTO paper_sessions
+                   (id,start,end,cursor,status,speed,datasets,contracts,execution_mode)
+                   VALUES (?,?,?,?,'paused',1,?,?,?)""",
+                (
+                    key,
+                    row["start"],
+                    row["end"],
+                    row["start"],
+                    row["datasets"],
+                    row["contracts"],
+                    MODE,
+                ),
+            )
+            for table in (
+                "paper_fills",
+                "paper_orders",
+                "paper_signals",
+                "paper_marks",
+                "paper_lifecycle",
+                "paper_webhook_events",
+                "paper_instances",
+                "paper_subscriptions",
+                "paper_manual_positions",
+                "paper_manual_fills",
+                "paper_account_marks",
+            ):
+                db.execute(f"DELETE FROM {table}")
+            db.execute("UPDATE paper_sessions SET status='archived' WHERE id=?", (row["id"],))
+            db.execute(
+                "UPDATE paper_accounts SET session_id=?, unallocated=initial WHERE id=?",
+                (key, ACCOUNT_ID),
+            )
+            fresh = current_session(db)
+            assert fresh is not None
+            paper.advance(db, fresh, 1)
+            return {"simulated": True, "session_id": key}
 
     @router.get("/catalog")
     def catalog() -> dict[str, Any]:

@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { SettingsScreen } from "../screens/Settings";
 import { PaperTrade } from "../screens/PaperTrade";
-import { ActionError } from "../components/DeskUI";
+import { ActionError, Confirm, Panel } from "../components/DeskUI";
 import { MarketCanvas } from "./MarketCanvas";
 import { BotStudio, StrategyShelf } from "./Strategies";
 import { StrategyBook } from "./Book";
@@ -89,6 +89,17 @@ export function MarketExperience() {
     queryFn: ({ signal }) => api.settings(signal),
     refetchInterval: 3000,
   });
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [resetDone, setResetDone] = useState(false);
+  const queryClient = useQueryClient();
+  const reset = useMutation({
+    mutationFn: experience.reset,
+    onSuccess: async () => {
+      await queryClient.resetQueries();
+      setConfirmReset(false);
+      setResetDone(true);
+    },
+  });
   const locked = !config.data || config.data.kill_switch;
   function go(p: Page) {
     setPage(p);
@@ -146,7 +157,47 @@ export function MarketExperience() {
         <Transport />
         <ActionError error={error} />
         {settings ? (
-          config.data && <SettingsScreen settings={config.data} />
+          <>
+            {config.data && <SettingsScreen settings={config.data} />}
+            <Panel title="Paper simulation">
+              <p>Start a fresh paper account and rewind the market replay.</p>
+              <button
+                className="danger"
+                onClick={() => {
+                  setResetDone(false);
+                  reset.reset();
+                  setConfirmReset(true);
+                }}
+              >
+                Reset paper simulation
+              </button>
+              {resetDone && (
+                <p role="status">
+                  Paper account reset. Replay is paused at the start.
+                </p>
+              )}
+              <ActionError error={reset.error} />
+            </Panel>
+            {confirmReset && (
+              <Confirm
+                title="Reset paper simulation?"
+                label="Reset simulation"
+                busy={reset.isPending}
+                onCancel={() => setConfirmReset(false)}
+                onConfirm={() =>
+                  reset.mutate(undefined, {
+                    onError: () => setConfirmReset(false),
+                  })
+                }
+              >
+                <p>
+                  This clears the shared paper account’s positions,
+                  subscriptions, fills and performance history. Saved bot drafts
+                  and Guardian intervention receipts are kept.
+                </p>
+              </Confirm>
+            )}
+          </>
         ) : manual ? (
           <>
             <h1>

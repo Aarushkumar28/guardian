@@ -182,3 +182,11 @@ def test_review_and_reduction_are_atomic_and_retriable(tmp_path: Path) -> None:
             paper.account()["positions"][0]["contracts"]
             == before - receipt["fills"][0]["contracts"]
         )
+        reset = client.post("/experience/reset").json()
+        fresh = client.get("/experience/guardian").json()
+        assert fresh["session_id"] == reset["session_id"] != overview["session_id"]
+        assert fresh["account"]["positions"] == []
+        assert fresh["instances"] == [] and fresh["fill_count"] == 0
+        assert fresh["account"]["equity"] == fresh["account"]["initial_capital"]
+        assert client.get("/experience/market").json()["state"] == "paused"
+        assert client.get("/experience/reduction/audit").json()["items"] == [receipt]
