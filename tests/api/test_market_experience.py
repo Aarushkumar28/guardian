@@ -101,6 +101,28 @@ def test_review_and_reduction_are_atomic_and_retriable(tmp_path: Path) -> None:
                 account = read_book(db, 0).account
                 if account["positions"] and account["positions"][0]["contracts"] > 1:
                     break
+        overview = client.get("/experience/guardian").json()
+        assert overview["events"] and overview["curve"] and overview["instances"]
+        assert overview["account"]["positions"] == paper.account()["positions"]
+        fit = client.post(
+            "/experience/fit",
+            json={
+                "strategy_id": "alpha-trend-eth",
+                "capital": 10000,
+            },
+        ).json()
+        assert fit["composition"]["proposed"]["ETHUSD"] == fit["notional"]
+        assert fit["historical_relationships"][0]["count"] == 167
+        mark = overview["account"]["positions"][0]["notional"]
+        shocked = client.get("/experience/shock?symbol=BTCUSD&move=-0.2").json()
+        assert shocked["pnl"] == -0.2 * mark
+        assert shocked["remaining_equity"] == overview["account"]["equity"] + shocked["pnl"]
+        day = client.get("/experience/shock-presets").json()["presets"]["BTCUSD"][0]
+        stress = client.get(f"/experience/historical-stress?day={day}").json()
+        assert stress["rows"][item["strategy_instance_id"]] is not None
+        close = client.post("/experience/reduction/preview?kind=close").json()["suggestion"]
+        assert close["gross_after"] == 0
+        assert close["estimated_cost"] > 0
         cut = client.post("/experience/reduction/preview").json()["suggestion"]
         assert cut["after"] < cut["before"]
         before = paper.account()["positions"][0]["contracts"]

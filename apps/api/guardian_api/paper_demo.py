@@ -46,7 +46,9 @@ def shock_ends(paper: PaperDesk) -> list[int]:
     ]
 
 
-def proposal(book: PaperBook, *, trigger: bool = False) -> dict[str, Any] | None:
+def proposal(
+    book: PaperBook, *, trigger: bool = False, fraction: float = CUT_FRACTION
+) -> dict[str, Any] | None:
     if not book.market or not book.session:
         return None
     live = book.session["execution_mode"] == LIVE_MODE
@@ -61,7 +63,7 @@ def proposal(book: PaperBook, *, trigger: bool = False) -> dict[str, Any] | None
     for position in book.positions:
         key = position.strategy_id
         lot = book.contracts[position.instrument.symbol].lot
-        cut = int(position.size * CUT_FRACTION // lot) * lot
+        cut = int(position.size * fraction // lot) * lot
         if key and key != "MANUAL" and cut:
             cuts[key] = cut
             position = position.model_copy(update={"size": position.size - cut})

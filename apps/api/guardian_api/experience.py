@@ -11,10 +11,10 @@ from itertools import combinations
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Query, Request
 from pydantic import BaseModel, Field
 
-from guardian_api.backtest import ExecutionConfig, StrategyRule, execute
+from guardian_api.backtest import ExecutionConfig, StrategyRule, execute, fill_price
 from guardian_api.custom_store import saved_rule
 from guardian_api.desk import DeskError
 from guardian_api.historical_paper import (
@@ -26,13 +26,15 @@ from guardian_api.historical_paper import (
     instance_rows,
     instance_view,
 )
+from guardian_api.intelligence import mark, normalized_equity, thin
 from guardian_api.market_data import Candle, Contract, HistoryWindow, MarketStore, ingest
 from guardian_api.marketplace import equity_samples
 from guardian_api.paper_demo import proposal, queue_cuts
 from guardian_api.paper_storage import MODE, STEP, dump
 from guardian_api.strategy_registry import resolve
-from guardian_api.unified_paper import assess, marketplace_fit, read_book
-from guardian_risk.return_comparison import ReturnBar, aggregate, align, coefficient
+from guardian_api.unified_paper import assess, marketplace_fit, read_book, risk_view
+from guardian_risk.linear_stress import fixed_shock, hourly_book_volatility
+from guardian_risk.return_comparison import Method, aggregate, align, coefficient, rolling
 
 DAY = 86400
 HOUR = 3600
@@ -265,8 +267,19 @@ class Entry(BaseModel):
     snapshot_id: str
 
 
+ReductionKind = Literal["trim", "close"]
+
+
+class CandidateFit(BaseModel):
+    strategy_id: str
+    version: str | None = None
+    capital: float = Field(ge=1, le=50000, allow_inf_nan=False)
+    config: dict[str, Any] = Field(default_factory=dict)
+
+
 class Reduction(BaseModel):
     snapshot_id: str
+    kind: ReductionKind = "trim"
 
 
 def experience_router(paper: ExperienceDesk) -> APIRouter:
@@ -305,25 +318,229 @@ def experience_router(paper: ExperienceDesk) -> APIRouter:
         }
 
     @router.get("/relationships")
-    def relationships() -> dict[str, Any]:
+    def relationships(
+        method: Method = "pearson",
+        window: int = Query(30, ge=30, le=168),
+        left: str | None = None,
+        right: str | None = None,
+    ) -> dict[str, Any]:
         with paper.store.open() as db:
-            rows = [r for r in instance_rows(db) if not r["released"]]
-        returns = {}
+            rows = [
+                r
+                for r in instance_rows(db)
+                if not r["released"] and r["status"] in ("running", "paused", "stopping")
+            ]
+        if left is not None or right is not None:
+            rows = [r for r in rows if r["id"] in (left, right)]
+        samples = {}
         for r in rows:
             run = paper.sample(r["strategy_id"], r["version"], json.loads(r["config"]))
-            returns[r["id"]] = aggregate(
-                [ReturnBar(m["ts"], m["periodic_return"], m["equity"]) for m in run["equity"]], HOUR
-            )
+            samples[r["id"]] = [mark(m) for m in run["equity"]]
+        returns = {key: aggregate(values, HOUR) for key, values in samples.items()}
         pairs = []
-        for left, right in combinations(returns, 2):
-            aligned = align(returns[left], returns[right])
-            rho = coefficient([x for _, x, _ in aligned], [y for _, _, y in aligned], "pearson")
-            pairs.append({"left": left, "right": right, **asdict(rho)})
+        for a, b in combinations(returns, 2):
+            aligned = align(returns[a], returns[b])
+            rho = coefficient([x for _, x, _ in aligned], [y for _, _, y in aligned], method)
+            pair = {"left": a, "right": b, **asdict(rho)}
+            if left and right:
+                pair["equity"] = normalized_equity(
+                    aligned, {m.ts: m for m in samples[a]}, {m.ts: m for m in samples[b]}
+                )
+                pair["rolling"] = rolling(aligned, method, window, HOUR)
+            pairs.append(pair)
         return {
             "simulated": True,
             "pairs": pairs,
             "start": paper.tape.start,
             "end": paper.tape.opening,
+            "method": method,
+            "window": window,
+        }
+
+    @router.get("/guardian")
+    def guardian() -> dict[str, Any]:
+        with paper.store.open() as db:
+            book = read_book(db, 0)
+            assert book.session is not None
+            key = book.session["id"]
+            strategies = [instance_view(r) for r in instance_rows(db) if not r["released"]]
+            marks = db.execute(
+                """SELECT ts, CAST(json_extract(body, '$.equity') AS REAL) equity
+                   FROM paper_account_marks WHERE session_id=? ORDER BY ts DESC LIMIT 288""",
+                (key,),
+            ).fetchall()
+            earlier_peak = db.execute(
+                """SELECT MAX(json_extract(body,'$.equity')) FROM paper_account_marks
+                   WHERE session_id=? AND ts<?""",
+                (key, marks[-1]["ts"] if marks else 0),
+            ).fetchone()[0]
+            events = [
+                dict(r)
+                for r in db.execute(
+                    """SELECT * FROM (
+                   SELECT 'lifecycle-' || e.seq id, e.ts ts, i.id strategy,
+                          CASE WHEN e.action='start' THEN 'Activated strategy'
+                               ELSE 'Guardian reduced position' END description
+                   FROM paper_lifecycle e JOIN paper_instances i ON i.id=e.instance_id
+                   WHERE i.session_id=? AND e.action IN ('start','guardian_reduce')
+                   UNION ALL
+                   SELECT f.instance_id || '-' || f.order_id, json_extract(f.body,'$.ts'),
+                          f.instance_id, CASE WHEN json_extract(f.body,'$.side')='buy'
+                          THEN 'Opened position' ELSE 'Filled strategy sell' END
+                   FROM paper_fills f JOIN paper_instances i ON i.id=f.instance_id
+                   WHERE i.session_id=?
+                   UNION ALL
+                   SELECT request_id,json_extract(body,'$.ts'),'MANUAL','Filled manual trade'
+                   FROM paper_manual_fills WHERE session_id=?
+                   ) ORDER BY ts DESC,id DESC LIMIT 8""",
+                    (key, key, key),
+                )
+            ]
+            peak = max(book.account["initial_capital"], earlier_peak or 0)
+            curve = []
+            for row in reversed(marks):
+                peak = max(peak, row["equity"])
+                curve.append(
+                    {
+                        "ts": row["ts"],
+                        "equity": row["equity"],
+                        "drawdown": (peak - row["equity"]) / peak,
+                    }
+                )
+            names = {r["id"]: json.loads(r["definition"])["name"] for r in instance_rows(db)}
+            names["MANUAL"] = "Manual trades"
+            positions = [
+                (p["strategy_instance_id"], p["instrument"], p["notional"])
+                for p in book.account["positions"]
+            ]
+            return {
+                **risk_view(book),
+                "down_shocks": {
+                    symbol: sum(fixed_shock(positions, symbol, -0.1).values()) for symbol in SYMBOLS
+                },
+                "instances": strategies,
+                "names": names,
+                "curve": thin(curve, 96),
+                "events": events,
+            }
+
+    @router.get("/shock-presets")
+    def shock_presets() -> dict[str, Any]:
+        presets = {}
+        for symbol in SYMBOLS:
+            bars = paper.tape.bars[symbol]
+            days = [
+                (b.ts, bars[i + DAY // STEP - 1].close / b.open - 1)
+                for i, b in enumerate(bars)
+                if b.ts % DAY == 0 and i + DAY // STEP <= len(bars)
+            ]
+            presets[symbol] = min(days, key=lambda day: day[1])
+        return {"simulated": True, "presets": presets}
+
+    @router.get("/historical-stress")
+    def historical_stress(day: int = Query(ge=0)) -> dict[str, Any]:
+        if day % DAY or day < paper.tape.start or day + DAY > paper.tape.end:
+            raise DeskError(422, "invalid_recorded_day")
+        with paper.store.open() as db:
+            rows = [
+                r
+                for r in instance_rows(db)
+                if not r["released"] and r["status"] in ("running", "paused", "stopping")
+            ]
+            prepared = [
+                (r["id"], *saved_rule(db, r["strategy_id"], r["version"], json.loads(r["config"])))
+                for r in rows
+            ]
+        results: dict[str, float | None] = {}
+        for key, rule, config in prepared:
+            bars = paper.tape.bars[rule.spec.instrument]
+            end = (day + DAY - paper.tape.start) // STEP
+            if end <= rule.spec.warmup_bars:
+                results[key] = None
+                continue
+            run = execute(
+                bars[:end],
+                paper.tape.contracts[rule.spec.instrument],
+                config,
+                "delta-historical-stress",
+                strategy=rule,
+            )
+            prior = (
+                run["equity"][end - DAY // STEP - 1]["equity"]
+                if day > paper.tape.start
+                else config.initial_capital
+            )
+            results[key] = run["equity"][-1]["equity"] - prior
+        return {"simulated": True, "day": day, "rows": results}
+
+    @router.get("/shock")
+    def shock(
+        symbol: Literal["BTCUSD", "ETHUSD"], move: float = Query(ge=-1, le=1)
+    ) -> dict[str, Any]:
+        with paper.store.open() as db:
+            book = read_book(db, 0)
+            positions = [
+                (p["strategy_instance_id"], p["instrument"], p["notional"])
+                for p in book.account["positions"]
+            ]
+            rows = fixed_shock(positions, symbol, move)
+            pnl = sum(rows.values())
+            return {
+                "simulated": True,
+                "as_of": book.session["cursor"] if book.session else None,
+                "pnl": pnl,
+                "rows": rows,
+                "budget": book.budget,
+                "exposure": sum(v for _, s, v in positions if s == symbol),
+                "remaining_equity": book.account["equity"] + pnl,
+            }
+
+    @router.post("/fit")
+    def fit_candidate(body: CandidateFit) -> dict[str, Any]:
+        values = {**body.config, "initial_capital": body.capital}
+        with paper.store.open() as db:
+            rule, config = saved_rule(db, body.strategy_id, body.version, values)
+            book = read_book(db, 0)
+            active = [
+                r
+                for r in instance_rows(db)
+                if not r["released"] and r["status"] in ("running", "paused", "stopping")
+            ]
+        base = assess(book, book.positions) if book.market and not book.unavailable else None
+        fit = marketplace_fit(book, rule.spec.instrument, config, base)
+        if fit["status"] != "estimated":
+            return fit
+        current: dict[str, float] = {}
+        for position in book.account["positions"]:
+            symbol = position["instrument"]
+            current[symbol] = current.get(symbol, 0) + position["notional"]
+        proposed = {**current}
+        symbol = rule.spec.instrument
+        proposed[symbol] = proposed.get(symbol, 0) + fit["notional"]
+        candidate = paper.sample(body.strategy_id, body.version, values)
+        candidate_returns = aggregate([mark(m) for m in candidate["equity"]], HOUR)
+        relationships = []
+        equity = []
+        for row in active:
+            run = paper.sample(row["strategy_id"], row["version"], json.loads(row["config"]))
+            equity.append({m["ts"]: m["equity"] for m in run["equity"] if m["ts"] % HOUR == 0})
+            baseline = aggregate([mark(m) for m in run["equity"]], HOUR)
+            paired = align(baseline, candidate_returns)
+            rho = coefficient([x for _, x, _ in paired], [y for _, _, y in paired], "pearson")
+            relationships.append({"name": json.loads(row["definition"])["name"], **asdict(rho)})
+        reserved = sum(row["initial"] for row in active)
+        base_cash = max(0.0, book.account["initial_capital"] - reserved)
+        before_vol, _ = hourly_book_volatility(equity, base_cash, HOUR)
+        after_vol, count = hourly_book_volatility(
+            [*equity, {m["ts"]: m["equity"] for m in candidate["equity"] if m["ts"] % HOUR == 0}],
+            max(0.0, base_cash - body.capital),
+            HOUR,
+        )
+        return {
+            **fit,
+            "composition": {"current": current, "proposed": proposed},
+            "historical_relationships": relationships,
+            "hourly_volatility": {"before": before_vol, "after": after_vol, "count": count},
         }
 
     @router.post("/activate")
@@ -357,15 +574,44 @@ def experience_router(paper: ExperienceDesk) -> APIRouter:
             )
 
     @router.post("/reduction/preview")
-    def preview(request: Request) -> dict[str, Any]:
+    def preview(request: Request, kind: ReductionKind = "trim") -> dict[str, Any]:
         with request.app.state.desk.lock, paper.store.open(write=True) as db:
             row = current_session(db)
             assert row is not None
             db.execute("UPDATE paper_sessions SET status='paused' WHERE id=?", (row["id"],))
-            suggestion = proposal(read_book(db, 0), trigger=True)
+            suggestion = proposal(
+                read_book(db, 0), trigger=True, fraction=1 if kind == "close" else 0.5
+            )
             if suggestion and suggestion["after"] < suggestion["before"]:
+                book = read_book(db, 0)
+                assert book.market is not None
+                exposure = 0.0
+                costs = 0.0
+                for position in book.positions:
+                    key = position.strategy_id
+                    if key not in suggestion["cuts"]:
+                        continue
+                    contract = book.contracts[position.instrument.symbol]
+                    item = next(r for r in instance_rows(db) if r["id"] == key)
+                    _, config = saved_rule(
+                        db, item["strategy_id"], item["version"], json.loads(item["config"])
+                    )
+                    mark_price = book.market.spot[contract.underlying]
+                    units = suggestion["cuts"][key] * contract.multiplier
+                    price = fill_price(mark_price, contract.tick, "sell", config.slippage_bps)
+                    exposure += units * mark_price
+                    costs += units * (abs(price - mark_price) + price * config.fee_bps / 10000)
+                gross = sum(abs(p["notional"]) for p in book.account["positions"])
+                suggestion.update(
+                    gross_before=gross,
+                    gross_after=gross - exposure,
+                    estimated_cost=costs,
+                    kind=kind,
+                )
                 suggestion["reason"] = (
-                    "Trim open strategy positions by half, rounded down to contract lots."
+                    "Close open strategy positions."
+                    if kind == "close"
+                    else "Trim open strategy positions by half, rounded down to contract lots."
                 )
             else:
                 suggestion = None
@@ -379,7 +625,10 @@ def experience_router(paper: ExperienceDesk) -> APIRouter:
                 "SELECT body FROM experience_decisions WHERE id=?", (body.snapshot_id,)
             ).fetchone()
             if prior:
-                return dict(json.loads(prior[0]))
+                receipt = dict(json.loads(prior[0]))
+                if receipt.get("kind", "trim") != body.kind:
+                    raise DeskError(409, "snapshot_changed")
+                return receipt
             if desk.settings["kill_switch"]:
                 raise DeskError(409, "kill_switch")
             book = read_book(db, 0)
@@ -389,7 +638,7 @@ def experience_router(paper: ExperienceDesk) -> APIRouter:
                 or book.session["status"] != "paused"
             ):
                 raise DeskError(409, "snapshot_changed")
-            suggestion = proposal(book, trigger=True)
+            suggestion = proposal(book, trigger=True, fraction=1 if body.kind == "close" else 0.5)
             if not suggestion or suggestion["after"] >= suggestion["before"]:
                 raise DeskError(409, "no_paper_suggestion")
             orders = queue_cuts(db, suggestion["cuts"], book.session["cursor"])
@@ -405,6 +654,7 @@ def experience_router(paper: ExperienceDesk) -> APIRouter:
             result = {
                 "simulated": True,
                 "fills": [json.loads(f[0]) for f in fills],
+                "kind": body.kind,
                 "snapshot_id": body.snapshot_id,
             }
             db.execute(
