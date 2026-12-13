@@ -64,6 +64,7 @@ export type PaperMark = {
 };
 
 export type PaperInstance = {
+  strategy_id?: string;
   execution_mode: PaperExecution;
   id: string;
   strategy_instance_id: string;
