@@ -1,0 +1,19 @@
+[project]
+name = "guardian-risk"
+version = "0.1.0"
+description = "Pure deterministic risk maths for Guardian"
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=2.1",
+    "pandas>=2.2",
+    "pydantic>=2.9",
+    "scikit-learn>=1.5",
+    "scipy>=1.14",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["guardian_risk"]

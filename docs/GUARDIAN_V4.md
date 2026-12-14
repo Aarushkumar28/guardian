@@ -1,0 +1,27 @@
+# Guardian V4
+
+The existing market replay, paper strategy rules, account ledger and risk engine drive the new relationship explorer, optimization studio and Pro terminal. Market dates are identified as the simulation clock. The transport switches to Market Simulation during the generated continuation. Recorded prices, backtested strategy returns and simulated fills are identified separately.
+
+## Relationships
+
+Two strategies open in side-by-side cards with allocation, source, direction and position exposure. The pair panel combines an aligned equity overlay, joint-loss markers, rolling correlation, return scatter and historical and current exposure measures. Smaller books show the individual strategy. The network supports up to six strategies, and the heatmap takes over for larger books. Exposure Flow remains available for tracing positions by asset and direction.
+
+The default historical comparison uses seven days of backtests run on recorded market prices. It computes correlation on complete returns aligned at UTC interval ends. The statistical toolbar allows 5-, 15- and 60-minute intervals and 1-, 3- and 7-day lookbacks. The correlation threshold is 30 matched observations. Downside correlation conditions on both returns being negative and applies the same threshold to that subset. Joint losses divide that subset count by all paired intervals, including flat intervals. The older research comparison reads registered runs, accumulated paper marks or recorded asset returns. Its eligibility can differ from the on-demand backtests.
+
+## Optimization and execution
+
+The slider specifies desired reductions in whole contract lots. Users can quote proportional cuts, target one strategy, or evaluate up to six individual candidates and a proportional cut. The risk-limit objective first looks for candidates inside the configured limit. It favors disturbing fewer strategies and then lower estimated costs. If none meet the limit, it ranks by remaining expected shortfall and cost. The concentration objective favors reducing the largest remaining gross dollar exposure among candidates that meet the limit, or among the eligible candidates if none meet it. These bounded comparisons do not search arbitrary combinations or recommend closing a book automatically.
+
+The user explicitly freezes the replay for a quote. Quotes are read-only and compare books using shared scenarios. Paper approval validates the same book revision, target and percentage under the existing kill switch and order controls. The execution layer pauses affected entries, queues reduce-only orders and commits the new state once all requested fills are reconciled. The permanent receipt in the paper ledger stores original portfolio marks, intended quantities, projected risk, confirmed fill prices, fees and slippage, and recalculated risk at the new mark. Identical retry requests return the same receipt. The audit retains executed interventions for the lifetime of the ledger. Standalone pausing and resumption remain available through strategy controls.
+
+## Pro
+
+Risk Analytics reads the exact scenario loss distribution used by the existing VaR and ES functions. The chart highlights the observations making up the ES tail. The seeded bootstrap interval covers model scenario uncertainty. The report also shows gross and net notional, exposure relative to equity, attribution and drawdown. Dependencies exposes current exposure overlap and historical return comparisons. Stress Lab applies one or both BTC and ETH shocks to the same signed positions for baseline and projected scenarios and separates fixed-position estimates from the historical rule replay. Strategy Research reports seven-day recorded-price backtests, with hourly unannualized volatility and Sharpe. Hourly Sharpe uses zero risk-free return. The Execution & Audit section renders receipts from the same ledger used to execute the cuts.
+
+Linear exposures are expressed in signed dollars. Funding remains excluded. The automatic search is bounded and uses whole-lot cuts. It does not optimize continuous allocation deviations or model capital transfers. Large books use a correlation matrix and the asset exposure flow. The audit captures approved interventions and their proposal marks rather than logging every slider change. On disposable hosting, retention depends on whether the service retains the ledger.
+
+## Verification
+
+An isolated paper replay activated BTC Channel Breakout and a custom BTC RSI bot, let both open positions naturally, then froze the replay for comparison. The backtests yielded 0.594 Pearson correlation, with 38 joint losses across 167 hourly observations. In that replay, a 25% reduction to one strategy took estimated two-day ES from USD 356.76 to USD 312.72, and a 75% reduction took it to USD 224.63. Under the same BTC shock, fixed-position P&L moved from −USD 487.73 to −USD 307.09. A confirmed fill cost USD 1.28, leaving USD 3,065.94 gross exposure and USD 224.27 of recalculated two-day ES. The smoke check also exercised duplicate approval, quote revision matching, concentration candidate evaluation and audit retrieval.
+
+The browser check opened both relationship panels, selected an adjustable reduction, compared the same shock, and inspected Pro risk analytics, strategy research and the confirmed receipt. Regression coverage includes the existing opposing and flat flow cases, whole-lot cuts, stale snapshots, duplicate approvals, the scenario histogram count and paper ledger reconciliation.

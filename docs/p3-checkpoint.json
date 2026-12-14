@@ -1,0 +1,741 @@
+{
+  "simulated": true,
+  "seed": 42,
+  "k": 3000,
+  "source_commit": "3239da22f19574ca3797b07f653a162bb10e5aae",
+  "equality": [
+    {
+      "preset": "calm_to_spike",
+      "ticks": 280,
+      "es95_exact": true,
+      "ladder_exact": true,
+      "seconds": 25.519624750013463,
+      "artifact_digest": "4821558f7e1fce72021a619d11adeba00c43344655091389c845a89ccff953f9",
+      "cache_save_load_seconds": 0.1298102090077009
+    },
+    {
+      "preset": "long_run",
+      "ticks": 600,
+      "es95_exact": true,
+      "ladder_exact": true,
+      "seconds": 55.5224517499737,
+      "artifact_digest": "25c31dd475f651d9d50069957acd22c0c60ee16628b255194cd586adcaa04213",
+      "cache_save_load_seconds": 0.25350266601890326
+    }
+  ],
+  "stream": {
+    "ticks": 101,
+    "strict_sequences": true,
+    "seconds": 10.484212707990082,
+    "first_red_tick": 100,
+    "ts": "2026-01-30T06:00:00+00:00",
+    "es95": 4331.690816247851
+  },
+  "proposal": {
+    "created_at": "2026-01-30T06:00:00+00:00",
+    "decided_at": null,
+    "decided_by": null,
+    "decision_note": "",
+    "explanation": "A: scale; usage 2008.5553641570516 of budget 1066.4747283050863.",
+    "explanation_source": "template",
+    "facts": {
+      "budget": 1066.4747283050863,
+      "coverage_valid": true,
+      "es95": 4331.690816247851,
+      "kind": "scale",
+      "scale": 0.6478270222996798,
+      "simulated": true,
+      "strategy_id": "A",
+      "tick_index": 100,
+      "used": 2008.5553641570516,
+      "utilisation": 1.8833595497843474
+    },
+    "id": "c0ccb9393a0a33baf7fc90acd1ee65fbacdcf449b23f2b1045d77913a100f1ec",
+    "idempotency_key": "c0ccb9393a0a33baf7fc90acd1ee65fbacdcf449b23f2b1045d77913a100f1ec",
+    "kind": "scale",
+    "level": "red",
+    "order_id": null,
+    "run_id": "f7bdc811-0649-4eb9-ae8d-08ce71113aa2",
+    "simulated": true,
+    "status": "proposed",
+    "strategy_id": "A",
+    "superseded_by_id": null,
+    "supersedes_id": null,
+    "tick_index": 100
+  },
+  "approval": {
+    "created_at": "2026-01-30T06:00:00+00:00",
+    "decided_at": "2026-01-30T06:00:00+00:00",
+    "decided_by": "user",
+    "decision_note": "simulated checkpoint approval",
+    "explanation": "A: scale; usage 2008.5553641570516 of budget 1066.4747283050863.",
+    "explanation_source": "template",
+    "facts": {
+      "budget": 1066.4747283050863,
+      "coverage_valid": true,
+      "es95": 4331.690816247851,
+      "kind": "scale",
+      "scale": 0.6478270222996798,
+      "simulated": true,
+      "strategy_id": "A",
+      "tick_index": 100,
+      "used": 2008.5553641570516,
+      "utilisation": 1.8833595497843474
+    },
+    "id": "c0ccb9393a0a33baf7fc90acd1ee65fbacdcf449b23f2b1045d77913a100f1ec",
+    "idempotency_key": "c0ccb9393a0a33baf7fc90acd1ee65fbacdcf449b23f2b1045d77913a100f1ec",
+    "kind": "scale",
+    "level": "red",
+    "order_id": "670f0b54c3b6d14d79a0bf9b7f4a644375508ccb5aebf0d4566cdbc05074daf2",
+    "run_id": "f7bdc811-0649-4eb9-ae8d-08ce71113aa2",
+    "simulated": true,
+    "status": "executed",
+    "strategy_id": "A",
+    "superseded_by_id": null,
+    "supersedes_id": null,
+    "tick_index": 100,
+    "order_ids": [
+      "670f0b54c3b6d14d79a0bf9b7f4a644375508ccb5aebf0d4566cdbc05074daf2",
+      "6dcf5855a77394567b31a53d17f3793e3336f04345fcb71443454f36242e2469"
+    ],
+    "after_action": {
+      "simulated": true,
+      "es95": 3624.679328064569,
+      "level": "red",
+      "scope": "what-if only; frozen stream unchanged"
+    }
+  },
+  "idempotent_approval": "true",
+  "orders": [
+    {
+      "client_order_id": "670f0b54c3b6d14d79a0bf9b7f4a644375508ccb5aebf0d4566cdbc05074daf2",
+      "fee": 0,
+      "filled_size": 0.176,
+      "id": "670f0b54c3b6d14d79a0bf9b7f4a644375508ccb5aebf0d4566cdbc05074daf2",
+      "intervention_id": "c0ccb9393a0a33baf7fc90acd1ee65fbacdcf449b23f2b1045d77913a100f1ec",
+      "position_after": 0.324,
+      "position_before": 0.5,
+      "price": 6205.3795779086395,
+      "reconciled": true,
+      "reduce_only": true,
+      "run_id": "f7bdc811-0649-4eb9-ae8d-08ce71113aa2",
+      "side": "buy",
+      "simulated": true,
+      "size": 0.176,
+      "slippage": 0,
+      "status": "filled",
+      "strategy_id": "A",
+      "symbol": "A-2026-01-30T06:00:00+00:00-call",
+      "tick_index": 100
+    },
+    {
+      "client_order_id": "6dcf5855a77394567b31a53d17f3793e3336f04345fcb71443454f36242e2469",
+      "fee": 0,
+      "filled_size": 0.176,
+      "id": "6dcf5855a77394567b31a53d17f3793e3336f04345fcb71443454f36242e2469",
+      "intervention_id": "c0ccb9393a0a33baf7fc90acd1ee65fbacdcf449b23f2b1045d77913a100f1ec",
+      "position_after": 0.324,
+      "position_before": 0.5,
+      "price": 5772.646920919942,
+      "reconciled": true,
+      "reduce_only": true,
+      "run_id": "f7bdc811-0649-4eb9-ae8d-08ce71113aa2",
+      "side": "buy",
+      "simulated": true,
+      "size": 0.176,
+      "slippage": 0,
+      "status": "filled",
+      "strategy_id": "A",
+      "symbol": "A-2026-01-30T06:00:00+00:00-put",
+      "tick_index": 100
+    }
+  ],
+  "frozen_stream_unchanged": true,
+  "gate": [
+    {
+      "input": {
+        "signal_id": "checkpoint_000",
+        "symbol": "BTC-PERP",
+        "side": "buy",
+        "size": 0.001
+      },
+      "output": {
+        "simulated": true,
+        "forwarded": false,
+        "advisory": true,
+        "gate_decision_id": "a0667777bd6c6008aa796b3c205ed0a7d378696f25cba8dcb7af8aeea65f21b6",
+        "decision": "pass",
+        "requested_size": 0.001,
+        "allowed_size": 0.001,
+        "reason_code": "within_limits",
+        "explanation": "within limits at tick 0",
+        "facts": {
+          "simulated": true,
+          "tick_index": 0,
+          "evaluator": "existing_risk_snapshot",
+          "coverage_valid": true,
+          "evaluated_es95": 1606.6113565516987,
+          "strategy_utilisation": 0.5730312044691183
+        },
+        "signal_id": "checkpoint_000",
+        "strategy_id": "A",
+        "symbol": "BTC-PERP",
+        "run_id": "f7bdc811-0649-4eb9-ae8d-08ce71113aa2",
+        "tick_index": 0
+      },
+      "seconds": 0.08463308302452788
+    },
+    {
+      "input": {
+        "signal_id": "checkpoint_001",
+        "symbol": "BTC-PERP",
+        "side": "buy",
+        "size": 0.01
+      },
+      "output": {
+        "simulated": true,
+        "forwarded": false,
+        "advisory": true,
+        "gate_decision_id": "acbcf3ce4a58cd55bac343b4cf1de2367c294a2bbf21526b24a569420cd62f69",
+        "decision": "pass",
+        "requested_size": 0.01,
+        "allowed_size": 0.01,
+        "reason_code": "within_limits",
+        "explanation": "within limits at tick 0",
+        "facts": {
+          "simulated": true,
+          "tick_index": 0,
+          "evaluator": "existing_risk_snapshot",
+          "coverage_valid": true,
+          "evaluated_es95": 1668.7047333983187,
+          "strategy_utilisation": 0.6118465495173803
+        },
+        "signal_id": "checkpoint_001",
+        "strategy_id": "A",
+        "symbol": "BTC-PERP",
+        "run_id": "f7bdc811-0649-4eb9-ae8d-08ce71113aa2",
+        "tick_index": 0
+      },
+      "seconds": 0.08052166597917676
+    },
+    {
+      "input": {
+        "signal_id": "checkpoint_002",
+        "symbol": "BTC-PERP",
+        "side": "buy",
+        "size": 0.1
+      },
+      "output": {
+        "simulated": true,
+        "forwarded": false,
+        "advisory": true,
+        "gate_decision_id": "d20c717d175ca218c071290909cf581865bf6c929871141fec0958fd09dd6c59",
+        "decision": "scale",
+        "requested_size": 0.1,
+        "allowed_size": 0.075,
+        "reason_code": "within_limits",
+        "explanation": "within limits at tick 0",
+        "facts": {
+          "simulated": true,
+          "tick_index": 0,
+          "evaluator": "existing_risk_snapshot",
+          "coverage_valid": true,
+          "evaluated_es95": 2117.156899512797,
+          "strategy_utilisation": 0.8921795970881612
+        },
+        "signal_id": "checkpoint_002",
+        "strategy_id": "A",
+        "symbol": "BTC-PERP",
+        "run_id": "f7bdc811-0649-4eb9-ae8d-08ce71113aa2",
+        "tick_index": 0
+      },
+      "seconds": 0.15698541700839996
+    },
+    {
+      "input": {
+        "signal_id": "checkpoint_003",
+        "symbol": "BTC-PERP",
+        "side": "buy",
+        "size": 0.25
+      },
+      "output": {
+        "simulated": true,
+        "forwarded": false,
+        "advisory": true,
+        "gate_decision_id": "46d032dd71a4155fbf3dfb699296398e205ae7c2afedb42a1ff83d2be253e75a",
+        "decision": "scale",
+        "requested_size": 0.25,
+        "allowed_size": 0.062,
+        "reason_code": "within_limits",
+        "explanation": "within limits at tick 0",
+        "facts": {
+          "simulated": true,
+          "tick_index": 0,
+          "evaluator": "existing_risk_snapshot",
+          "coverage_valid": true,
+          "evaluated_es95": 2027.4664662899015,
+          "strategy_utilisation": 0.8361129875740051
+        },
+        "signal_id": "checkpoint_003",
+        "strategy_id": "A",
+        "symbol": "BTC-PERP",
+        "run_id": "f7bdc811-0649-4eb9-ae8d-08ce71113aa2",
+        "tick_index": 0
+      },
+      "seconds": 0.3234599590068683
+    },
+    {
+      "input": {
+        "signal_id": "checkpoint_004",
+        "symbol": "BTC-PERP",
+        "side": "buy",
+        "size": 0.5
+      },
+      "output": {
+        "simulated": true,
+        "forwarded": false,
+        "advisory": true,
+        "gate_decision_id": "3f8e8ecd43f7a48f4ad118e9654e90d46a0b0c4e9e52a6c43302967beed1f6a8",
+        "decision": "scale",
+        "requested_size": 0.5,
+        "allowed_size": 0.05,
+        "reason_code": "within_limits",
+        "explanation": "within limits at tick 0",
+        "facts": {
+          "simulated": true,
+          "tick_index": 0,
+          "evaluator": "existing_risk_snapshot",
+          "coverage_valid": true,
+          "evaluated_es95": 1944.6752971610747,
+          "strategy_utilisation": 0.7843591941763224
+        },
+        "signal_id": "checkpoint_004",
+        "strategy_id": "A",
+        "symbol": "BTC-PERP",
+        "run_id": "f7bdc811-0649-4eb9-ae8d-08ce71113aa2",
+        "tick_index": 0
+      },
+      "seconds": 0.4097195000213105
+    },
+    {
+      "input": {
+        "signal_id": "checkpoint_005",
+        "symbol": "BTC-PERP",
+        "side": "buy",
+        "size": 1
+      },
+      "output": {
+        "simulated": true,
+        "forwarded": false,
+        "advisory": true,
+        "gate_decision_id": "ae793baba0c0e61ea2addf3fefca68ba4de4d5d0bae30b4be1fddc3f30650749",
+        "decision": "veto",
+        "requested_size": 1.0,
+        "allowed_size": 0.0,
+        "reason_code": "no_headroom",
+        "explanation": "veto: no_headroom at tick 0",
+        "facts": {
+          "simulated": true,
+          "tick_index": 0,
+          "evaluator": "existing_risk_snapshot",
+          "coverage_valid": true,
+          "evaluated_es95": 2289.63850186452,
+          "strategy_utilisation": 1.0000000000000002
+        },
+        "signal_id": "checkpoint_005",
+        "strategy_id": "A",
+        "symbol": "BTC-PERP",
+        "run_id": "f7bdc811-0649-4eb9-ae8d-08ce71113aa2",
+        "tick_index": 0
+      },
+      "seconds": 0.41415637501631863
+    },
+    {
+      "input": {
+        "signal_id": "checkpoint_006",
+        "symbol": "BTC-PERP",
+        "side": "buy",
+        "size": 2
+      },
+      "output": {
+        "simulated": true,
+        "forwarded": false,
+        "advisory": true,
+        "gate_decision_id": "e56a77466b2065a6ecd7e5055fbffc9a6a6ac7b79fcb07299b895603db6a4609",
+        "decision": "veto",
+        "requested_size": 2.0,
+        "allowed_size": 0.0,
+        "reason_code": "no_headroom",
+        "explanation": "veto: no_headroom at tick 0",
+        "facts": {
+          "simulated": true,
+          "tick_index": 0,
+          "evaluator": "existing_risk_snapshot",
+          "coverage_valid": true,
+          "evaluated_es95": 2979.56491127141,
+          "strategy_utilisation": 1.431281611647356
+        },
+        "signal_id": "checkpoint_006",
+        "strategy_id": "A",
+        "symbol": "BTC-PERP",
+        "run_id": "f7bdc811-0649-4eb9-ae8d-08ce71113aa2",
+        "tick_index": 0
+      },
+      "seconds": 0.4179285829886794
+    },
+    {
+      "input": {
+        "signal_id": "checkpoint_007",
+        "symbol": "BTC-PERP",
+        "side": "buy",
+        "size": 5
+      },
+      "output": {
+        "simulated": true,
+        "forwarded": false,
+        "advisory": true,
+        "gate_decision_id": "9699a6651c178e1e5d772aa88ccf2eeaba8ac41963f9f35bc45e6349bd85a1d5",
+        "decision": "veto",
+        "requested_size": 5.0,
+        "allowed_size": 0.0,
+        "reason_code": "no_headroom",
+        "explanation": "veto: no_headroom at tick 0",
+        "facts": {
+          "simulated": true,
+          "tick_index": 0,
+          "evaluator": "existing_risk_snapshot",
+          "coverage_valid": true,
+          "evaluated_es95": 5049.344139492078,
+          "strategy_utilisation": 2.725126446589422
+        },
+        "signal_id": "checkpoint_007",
+        "strategy_id": "A",
+        "symbol": "BTC-PERP",
+        "run_id": "f7bdc811-0649-4eb9-ae8d-08ce71113aa2",
+        "tick_index": 0
+      },
+      "seconds": 0.4234372499922756
+    },
+    {
+      "input": {
+        "signal_id": "checkpoint_008",
+        "symbol": "BTC-PERP",
+        "side": "buy",
+        "size": 10
+      },
+      "output": {
+        "simulated": true,
+        "forwarded": false,
+        "advisory": true,
+        "gate_decision_id": "9ff93692f7c2c5683b063155a34d7e47c1f6298a4c2a0badae735dc47553557d",
+        "decision": "veto",
+        "requested_size": 10.0,
+        "allowed_size": 0.0,
+        "reason_code": "no_headroom",
+        "explanation": "veto: no_headroom at tick 0",
+        "facts": {
+          "simulated": true,
+          "tick_index": 0,
+          "evaluator": "existing_risk_snapshot",
+          "coverage_valid": true,
+          "evaluated_es95": 8498.976186526528,
+          "strategy_utilisation": 4.8815345048262
+        },
+        "signal_id": "checkpoint_008",
+        "strategy_id": "A",
+        "symbol": "BTC-PERP",
+        "run_id": "f7bdc811-0649-4eb9-ae8d-08ce71113aa2",
+        "tick_index": 0
+      },
+      "seconds": 0.41694383398862556
+    },
+    {
+      "input": {
+        "signal_id": "checkpoint_009",
+        "symbol": "BTC-PERP",
+        "side": "buy",
+        "size": 20
+      },
+      "output": {
+        "simulated": true,
+        "forwarded": false,
+        "advisory": true,
+        "gate_decision_id": "3b79d625f1a78790fb01b7dc986600f44d2ba00e62150e755566e628f68b8092",
+        "decision": "veto",
+        "requested_size": 20.0,
+        "allowed_size": 0.0,
+        "reason_code": "no_headroom",
+        "explanation": "veto: no_headroom at tick 0",
+        "facts": {
+          "simulated": true,
+          "tick_index": 0,
+          "evaluator": "existing_risk_snapshot",
+          "coverage_valid": true,
+          "evaluated_es95": 15398.240280595426,
+          "strategy_utilisation": 9.194350621299755
+        },
+        "signal_id": "checkpoint_009",
+        "strategy_id": "A",
+        "symbol": "BTC-PERP",
+        "run_id": "f7bdc811-0649-4eb9-ae8d-08ce71113aa2",
+        "tick_index": 0
+      },
+      "seconds": 0.4191489160002675
+    }
+  ],
+  "audit_verify": {
+    "simulated": true,
+    "valid": true,
+    "count": 125,
+    "head_hash": "6573d66a84307fa8162c37f4226c80f39d73fefd3c402e4c5a80920a27801987"
+  },
+  "portfolio_ms_cached": [
+    1.1889169982168823,
+    0.9103750053327531,
+    0.9324999991804361,
+    0.8098329999484122,
+    0.8978749974630773,
+    0.996457994915545,
+    0.9577080199960619,
+    0.8715840231161565,
+    1.169208000646904,
+    0.9668749989941716
+  ],
+  "budget": {
+    "simulated": true,
+    "multiplier": 2.0,
+    "total_budget": 3199.424184915259,
+    "strategies": [
+      {
+        "id": "A",
+        "budget": 1599.7120924576295,
+        "used": 909.7856830507399,
+        "utilisation": 0.5687183883526447
+      },
+      {
+        "id": "MANUAL",
+        "budget": 1599.7120924576295,
+        "used": 689.9264094068897,
+        "utilisation": 0.4312816116473554
+      }
+    ],
+    "lead_time": [
+      {
+        "simulated": true,
+        "episode_start": "2026-01-05",
+        "peak_loss_day": "2026-01-26",
+        "multiplier": 2.0,
+        "amber": {
+          "ts": "2026-02-02T12:00:00+00:00",
+          "hours_before_peak_close": -156.0
+        },
+        "red": {
+          "ts": "2026-01-30T06:00:00+00:00",
+          "hours_before_peak_close": -78.0
+        }
+      }
+    ],
+    "lead_time_note": "api_derived using existing ladder bands; frozen stream unchanged"
+  },
+  "top_speed": {
+    "requested_ticks_per_second": 20,
+    "received_ticks": 20,
+    "elapsed_seconds": 1.0218289170006756,
+    "observed_ticks_per_second": 18.59411070081063,
+    "repricing_calls": 0
+  },
+  "restart_audit_verify": {
+    "simulated": true,
+    "valid": true,
+    "count": 150,
+    "head_hash": "15edfa4a1dacf0f6db35b16056c6fa4c39a64c74afbbd9966fc493d10cedbb70"
+  },
+  "restart_orders": 2,
+  "long_ac": {
+    "simulated": true,
+    "n_calm": 54,
+    "n_normal": 35,
+    "n_stress": 60,
+    "rho_calm_ci": [
+      0.9851198153545577,
+      0.998523028230336
+    ],
+    "rho_stress_ci": [
+      0.9416943286360544,
+      0.9840767919945637
+    ],
+    "jump_ci": [
+      -0.053648876905531336,
+      -0.008095740899059648
+    ],
+    "low_confidence": false,
+    "a": "A",
+    "b": "C",
+    "score": 0.9756191002592931,
+    "cos": 0.0,
+    "rho_calm": 0.9956204804526394,
+    "rho_stress": 0.9670470801764306,
+    "jump": -0.028573400276208805,
+    "coexceed": 0.75,
+    "reason": "stress rho +0.97, calm rho +1.00, jump -0.03, exposure cos +0.00, joint tail 75%",
+    "method": "empirical",
+    "n_unit": "days",
+    "headline_eligible": true
+  },
+  "collision_counts": {
+    "empirical": 15,
+    "structural": 10
+  },
+  "total_seconds": 97.33996533302707,
+  "final_review_proof": {
+    "simulated": true,
+    "k": 3000,
+    "red_gate": {
+      "simulated": true,
+      "forwarded": false,
+      "advisory": true,
+      "gate_decision_id": "bb3cabdeff661084ee34e7f9328024d7718a8f8591b806c0b675795ee45bf0b1",
+      "decision": "veto",
+      "requested_size": 0.001,
+      "allowed_size": 0.0,
+      "reason_code": "state_red",
+      "explanation": "veto: state_red at tick 100",
+      "facts": {
+        "simulated": true,
+        "tick_index": 100,
+        "evaluator": "existing_risk_snapshot",
+        "coverage_valid": true
+      },
+      "signal_id": "review_red_001",
+      "strategy_id": "A",
+      "symbol": "BTC-PERP",
+      "run_id": "2a7e1a14-0b62-4be7-a5bd-ccc9f4c1e66e",
+      "tick_index": 100
+    },
+    "kill_gate": {
+      "simulated": true,
+      "forwarded": false,
+      "advisory": true,
+      "gate_decision_id": "9d2af78e366fe33b29abac996fa2944b22c474395d6ae7d8a804f07d08defd29",
+      "decision": "veto",
+      "requested_size": 0.001,
+      "allowed_size": 0.0,
+      "reason_code": "kill_switch",
+      "explanation": "veto: kill_switch at tick 100",
+      "facts": {
+        "simulated": true,
+        "tick_index": 100,
+        "evaluator": "existing_risk_snapshot",
+        "coverage_valid": true
+      },
+      "signal_id": "review_kill_001",
+      "strategy_id": "A",
+      "symbol": "BTC-PERP",
+      "run_id": "2a7e1a14-0b62-4be7-a5bd-ccc9f4c1e66e",
+      "tick_index": 100
+    },
+    "proposal": {
+      "created_at": "2026-01-30T06:00:00+00:00",
+      "decided_at": null,
+      "decided_by": null,
+      "decision_note": "",
+      "explanation": "A: scale; 2008.5553641570516 of 1066.4747283050863 USD of ES95 contribution.",
+      "explanation_source": "template",
+      "facts": {
+        "budget": 1066.4747283050863,
+        "coverage_valid": true,
+        "es95": 4331.690816247851,
+        "kind": "scale",
+        "scale": 0.6478270222996798,
+        "simulated": true,
+        "strategy_id": "A",
+        "tick_index": 100,
+        "used": 2008.5553641570516,
+        "utilisation": 1.8833595497843474
+      },
+      "id": "bbd40ed10f18d38d9243b2a74dc81e2b787677ab7ff09f7b910da83178041894",
+      "idempotency_key": "bbd40ed10f18d38d9243b2a74dc81e2b787677ab7ff09f7b910da83178041894",
+      "kind": "scale",
+      "level": "red",
+      "order_id": null,
+      "run_id": "2a7e1a14-0b62-4be7-a5bd-ccc9f4c1e66e",
+      "simulated": true,
+      "status": "proposed",
+      "strategy_id": "A",
+      "superseded_by_id": null,
+      "supersedes_id": null,
+      "tick_index": 100
+    },
+    "approval": {
+      "created_at": "2026-01-30T06:00:00+00:00",
+      "decided_at": "2026-01-30T06:00:00+00:00",
+      "decided_by": "user",
+      "decision_note": "",
+      "explanation": "A: scale; 2008.5553641570516 of 1066.4747283050863 USD of ES95 contribution.",
+      "explanation_source": "template",
+      "facts": {
+        "budget": 1066.4747283050863,
+        "coverage_valid": true,
+        "es95": 4331.690816247851,
+        "kind": "scale",
+        "scale": 0.6478270222996798,
+        "simulated": true,
+        "strategy_id": "A",
+        "tick_index": 100,
+        "used": 2008.5553641570516,
+        "utilisation": 1.8833595497843474
+      },
+      "id": "bbd40ed10f18d38d9243b2a74dc81e2b787677ab7ff09f7b910da83178041894",
+      "idempotency_key": "bbd40ed10f18d38d9243b2a74dc81e2b787677ab7ff09f7b910da83178041894",
+      "kind": "scale",
+      "level": "red",
+      "order_id": "baca90de7018c3b7641081fc5cc271e5539ba61c468e7298db7ff57137a3ffe5",
+      "run_id": "2a7e1a14-0b62-4be7-a5bd-ccc9f4c1e66e",
+      "simulated": true,
+      "status": "executed",
+      "strategy_id": "A",
+      "superseded_by_id": null,
+      "supersedes_id": null,
+      "tick_index": 100,
+      "order_ids": [
+        "baca90de7018c3b7641081fc5cc271e5539ba61c468e7298db7ff57137a3ffe5",
+        "4ba2be3ddbe6b7e8be101474015e2442a7d1c33aa2eadea5a0aa70bc1f70c742"
+      ],
+      "after_action": {
+        "simulated": true,
+        "es95": 3624.679328064569,
+        "level": "red",
+        "scope": "what-if only; frozen stream unchanged",
+        "strategies": [
+          {
+            "id": "A",
+            "budget": 1066.4747283050863,
+            "used": 1301.5438759737692,
+            "utilisation": 1.220416988260257,
+            "level": "red"
+          },
+          {
+            "id": "B",
+            "budget": 1066.4747283050863,
+            "used": 1206.5312638069859,
+            "utilisation": 1.1313266332381704,
+            "level": "red"
+          },
+          {
+            "id": "MANUAL",
+            "budget": 1066.4747283050863,
+            "used": 1116.6041882838138,
+            "utilisation": 1.0470048268826742,
+            "level": "red"
+          }
+        ]
+      }
+    },
+    "audit_verify": {
+      "simulated": true,
+      "valid": true,
+      "count": 14,
+      "head_hash": "36d73ca7d2931736a679cfa337b62d6780dede0aaf50c08b58f0f50a38ad5698"
+    }
+  }
+}
