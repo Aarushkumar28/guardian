@@ -11,6 +11,7 @@ x-guardian: &guardian
   pull_policy: never
   restart: unless-stopped
   init: true
+  user: "10001:10001"
   cpus: 0.85
   mem_limit: 768m
   memswap_limit: 768m
@@ -30,6 +31,7 @@ services:
   public:
     <<: *guardian
     environment:
+      HOME: /data
       GUARDIAN_PUBLIC_DEPLOYMENT: "true"
       GUARDIAN_MODE: replay
       GUARDIAN_DELTA_DISTRIBUTION_AUTHORIZED: "true"
@@ -48,6 +50,7 @@ services:
     env_file:
       - .env.presenter
     environment:
+      HOME: /data
       GUARDIAN_PUBLIC_DEPLOYMENT: "false"
       GUARDIAN_MODE: testnet
       GUARDIAN_MARKET_EXPERIENCE: "true"
