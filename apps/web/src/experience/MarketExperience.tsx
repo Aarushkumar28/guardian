@@ -144,11 +144,8 @@ export function MarketExperience() {
     },
   });
   const locked = !config.data || config.data.kill_switch;
+  const destinations = lab || connected ? pages.filter((p) => p === "Markets") : pages;
   function go(p: Page) {
-    if (lab || connected) {
-      location.assign("?market=replay&workspace=" + encodeURIComponent(p));
-      return;
-    }
     setPage(p);
     setExplore(false);
     showSettings(false);
@@ -192,12 +189,12 @@ export function MarketExperience() {
               {settings ? "Settings" : "Manual order"}
             </option>
           )}
-          {pages.map((p) => (
-            <option key={p}>{p}</option>
+          {destinations.map((p) => (
+            <option key={p} value={p}>{p === "Build a bot" ? "Trading Bot" : p}</option>
           ))}
         </select>
         <nav aria-label="Primary">
-          {pages.map((p) => (
+          {destinations.map((p) => (
             <button
               key={p}
               aria-current={
@@ -205,23 +202,10 @@ export function MarketExperience() {
               }
               onClick={() => go(p)}
             >
-              {p}
+              {p === "Build a bot" ? "Trading Bot" : p}
             </button>
           ))}
         </nav>
-        <button
-          className="desk-switch"
-          onClick={() => {
-            setExplore(false);
-            showSettings(!settings);
-            showManual(false);
-          }}
-        >
-          Kill switch · {config.data ? (locked ? "on" : "off") : "checking"}
-        </button>
-      </header>
-      <main id="market-main">
-        <div className="market-utility">
           <label>
             Environment
             <select
@@ -237,12 +221,26 @@ export function MarketExperience() {
               }
               onChange={(e) => location.assign("?market=" + e.target.value)}
             >
-              <option value="live">Live Market</option>
+              <option value="live">Live Paper</option>
               <option value="replay">Historical Replay</option>
               <option value="synthetic">Synthetic Simulation</option>
               <option value="connected">Connected Demo</option>
             </select>
           </label>
+        <button
+          className="desk-switch"
+          onClick={() => {
+            setExplore(false);
+            showSettings(!settings);
+            showManual(false);
+          }}
+        >
+          Settings · Kill switch {config.data ? (locked ? "on" : "off") : "checking"}
+        </button>
+      </header>
+      <main id="market-main">
+        <div className="market-utility">
+
           {live ? (
             <LiveSourceStatus />
           ) : lab ? (
