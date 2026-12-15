@@ -121,14 +121,17 @@ function useExchangeQuotes<T>(
 function AssetTicket({
   symbol,
   selected,
+  previousClose,
   onClick,
 }: {
   symbol: string;
   selected: boolean;
+  previousClose?: number;
   onClick: () => void;
 }) {
   const query = useExchangeQuotes((data) => data.symbols[symbol]?.last_trade);
   const trade = !query.isError ? query.data : undefined;
+  const price = trade?.value ?? previousClose;
   return (
     <button
       className="asset-ticket live-ticket"
@@ -138,7 +141,8 @@ function AssetTicket({
       <span>
         {symbol.replace("USD", "")} <small>/ USD</small>
       </span>
-      <strong>{trade ? cash(trade.value) : "—"}</strong>
+      <strong>{price === undefined ? "—" : cash(price)}</strong>
+      {!trade && price !== undefined && <small>Last finalized close</small>}
       <small>
         {symbol === "BTCUSD" || symbol === "ETHUSD"
           ? "Paper tradable"
@@ -198,17 +202,20 @@ function ExchangeQuote({ symbol, bars }: { symbol: string; bars: Bar[] }) {
     }
     return result;
   }, [displayed, minutes]);
-  const cutoff = (bars.at(-1)?.time ?? 0) - 86400;
+  const finalBar = bars.at(-1);
+  const price = last?.value ?? finalBar?.close;
+  const cutoff = (finalBar?.time ?? 0) - 86400;
   const reference = bars.find((bar) => bar.time === cutoff);
-  const change = last && reference && reference.close > 0
-    ? (last.value / reference.close - 1) * 100
+  const change = price !== undefined && reference && reference.close > 0
+    ? (price / reference.close - 1) * 100
     : null;
   return (
     <section aria-label="Current exchange quote">
       <div className="chart-caption">
         <div>
           <h2>{symbol.replace("USD", " / USD")}</h2>
-          <strong className="big-number">{last ? cash(last.value) : "Awaiting a fresh trade"}</strong>
+          <strong className="big-number">{price === undefined ? "Price unavailable" : cash(price)}</strong>
+          {!last && finalBar && <small>Last finalized close</small>}
           {change !== null && <p>{change >= 0 ? "+" : ""}{change.toFixed(2)}% over 24h</p>}
         </div>
         <label>
@@ -364,6 +371,7 @@ export function LiveMarketPanel({
                 key={id}
                 symbol={id}
                 selected={id === symbol}
+                previousClose={frame.bars[id]?.at(-1)?.close}
                 onClick={() => select(id)}
               />
             ))}
