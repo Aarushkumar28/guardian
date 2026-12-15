@@ -206,7 +206,7 @@ export function MarketExperience() {
             </button>
           ))}
         </nav>
-          <label>
+          <label className="workspace-environment">
             Environment
             <select
               aria-label="Market environment"
@@ -235,7 +235,7 @@ export function MarketExperience() {
             showManual(false);
           }}
         >
-          Settings · Kill switch {config.data ? (locked ? "on" : "off") : "checking"}
+          Settings {config.data && locked ? "· Kill switch on" : ""}
         </button>
       </header>
       <main id="market-main">
@@ -369,6 +369,7 @@ export function MarketExperience() {
               trade={manualTrade}
               marketplace={() => go("Marketplace")}
               bot={() => go("Build a bot")}
+              strategies={() => go("My strategies")}
             />
           ) : page === "Marketplace" ? (
             <Marketplace
@@ -398,9 +399,16 @@ export function MarketExperience() {
             </>
           ) : (
             <>
-              <LiveValuation />
+              <h1>Guardian</h1>
               <PaperRiskPanel />
-              <Intelligence seed={compare ?? { mode: "live", id: "" }} />
+              <details open={compare ? true : undefined}>
+                <summary>Strategy intelligence</summary>
+                <Intelligence seed={compare ?? { mode: "live", id: "" }} />
+              </details>
+              <details>
+                <summary>Portfolio marks</summary>
+                <LiveValuation />
+              </details>
             </>
           )
         ) : page === "Markets" ? (

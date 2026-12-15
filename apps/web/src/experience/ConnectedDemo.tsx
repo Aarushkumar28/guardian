@@ -146,14 +146,15 @@ export function DeltaDemoStatus() {
   return (
     <div className="guardian-stack connected-demo">
       <section className="glass-panel v4-stack">
-        <h2>Connected Demo</h2>
+        <h1>Testnet trading</h1>
         <p>
-          Private Delta India testnet. Market observations, balances and orders
-          come from Delta.
+          Delta India testnet · {snapshot ? "Account connected" : "Connect your account to view positions and review orders."}
         </p>
+        <details open={!snapshot}>
+          <summary>Account connection</summary>
         <div className="g-controls">
           <label>
-            Demo access token
+            Presenter access
             <input
               autoComplete="off"
               type="password"
@@ -176,6 +177,8 @@ export function DeltaDemoStatus() {
             Refresh account and market
           </button>
         </div>
+        </details>
+        {snapshot && <button disabled={pending} onClick={() => account.mutate()}>Refresh account</button>}
         <ActionError error={check.error ?? account.error} />
         {state && (
           <p role="status">
@@ -197,8 +200,8 @@ export function DeltaDemoStatus() {
         <>
           <div className="v4-grid">
             <section className="g-panel v4-stack">
-              <h3>Testnet account</h3>
-              <small>Last verified {snapshot.verified_at}</small>
+              <h2>Account and positions</h2>
+              <details><summary>Account timestamp</summary><small>{snapshot.verified_at}</small></details>
               {stale && (
                 <p role="status">
                   The displayed marks are older than 30 seconds. Refresh the
@@ -213,6 +216,7 @@ export function DeltaDemoStatus() {
                 </p>
               ))}
               {!snapshot.balances.length && <p>No balances returned.</p>}
+              {!Object.values(snapshot.positions).some((size) => size !== 0) && <p>No open positions.</p>}
               {Object.entries(snapshot.positions).map(([symbol, size]) => (
                 <div key={symbol}>
                   <strong>
@@ -245,7 +249,7 @@ export function DeltaDemoStatus() {
                 if (receipt?.phase === "quoted") setReceipt(undefined);
               }}
             >
-              <h3>Review testnet order</h3>
+              <h2>Review an order</h2>
               <fieldset
                 className="controls-grid"
                 disabled={pending || !!working}
@@ -301,6 +305,8 @@ export function DeltaDemoStatus() {
                     required
                   />
                 </label>
+                <details className="v8-order-limits">
+                  <summary>Risk limits</summary>
                 <label>
                   Modeled tail-loss limit (USD)
                   <input
@@ -324,12 +330,13 @@ export function DeltaDemoStatus() {
                     required
                   />
                 </label>
+                </details>
                 <label>
                   <input type="checkbox" name="reduce_only" /> Reduce only
                 </label>
               </fieldset>
               <button className="action" disabled={pending || !!working}>
-                Calculate Guardian decision
+                Review with Guardian
               </button>
               <ActionError error={review.error} />
             </form>
@@ -348,9 +355,6 @@ export function DeltaDemoStatus() {
                   {receipt.exchange_state &&
                     " · Exchange " + receipt.exchange_state}
                 </p>
-                {receipt.exchange_id != null && (
-                  <p>Exchange order {receipt.exchange_id}</p>
-                )}
                 {receipt.filled_contracts != null && (
                   <p>
                     {receipt.filled_contracts} contracts reported filled by
@@ -374,12 +378,18 @@ export function DeltaDemoStatus() {
                     {cash(receipt.reconciled_risk.es95)}
                   </p>
                 )}
+                <details>
+                  <summary>Execution details</summary>
+                {receipt.exchange_id != null && (
+                  <p>Exchange order {receipt.exchange_id}</p>
+                )}
                 {receipt.fills?.map((fill) => (
                   <p key={fill.id}>
                     Exchange fill {fill.id} · {fill.size} at {fill.price}
                   </p>
                 ))}
                 <small>Client order ID {receipt.id}</small>
+                </details>
                 {receipt.phase === "quoted" &&
                   receipt.quantity > 0 &&
                   snapshot.orders_enabled && (

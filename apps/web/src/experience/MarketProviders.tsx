@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { PAPER_QUERY, paperApi } from "../api/paper";
 import { request } from "../api/client";
 import { ComparisonChart } from "../components/ComparisonChart";
 import { ActionError } from "../components/DeskUI";
@@ -148,6 +149,7 @@ function AssetTicket({
 }
 
 function ExchangeQuote({ symbol, bars }: { symbol: string; bars: Bar[] }) {
+  const [minutes, setMinutes] = useState(5);
   const query = useExchangeQuotes((data) => data.symbols[symbol]);
   const fields = query.isError ? undefined : query.data;
   const last = fields?.last_trade;
@@ -181,30 +183,58 @@ function ExchangeQuote({ symbol, bars }: { symbol: string; bars: Bar[] }) {
     }
     return bars;
   }, [bars, close, open, high, low]);
+  const chartBars = useMemo(() => {
+    if (minutes === 5) return displayed;
+    const result: Bar[] = [];
+    for (const bar of displayed) {
+      const time = Math.floor(bar.time / (minutes * 60)) * minutes * 60;
+      const current = result.at(-1);
+      if (!current || current.time !== time) result.push({ ...bar, time });
+      else {
+        current.high = Math.max(current.high, bar.high);
+        current.low = Math.min(current.low, bar.low);
+        current.close = bar.close;
+      }
+    }
+    return result;
+  }, [displayed, minutes]);
+  const cutoff = (bars.at(-1)?.time ?? 0) - 86400;
+  const reference = bars.find((bar) => bar.time === cutoff);
+  const change = last && reference && reference.close > 0
+    ? (last.value / reference.close - 1) * 100
+    : null;
   return (
-    <section
-      aria-label="Current exchange quote"
-      style={{ fontVariantNumeric: "tabular-nums" }}
-    >
-      <h3>{symbol} · Last trade</h3>
-      <strong>{last ? cash(last.value) : "Awaiting a fresh trade"}</strong>
-      <p>
-        {last
-          ? new Date(last.timestamp_us / 1000).toISOString()
-          : "Exchange time unavailable"}
-      </p>
-      {!!displayed.length && (
+    <section aria-label="Current exchange quote">
+      <div className="chart-caption">
+        <div>
+          <h2>{symbol.replace("USD", " / USD")}</h2>
+          <strong className="big-number">{last ? cash(last.value) : "Awaiting a fresh trade"}</strong>
+          {change !== null && <p>{change >= 0 ? "+" : ""}{change.toFixed(2)}% over 24h</p>}
+        </div>
+        <label>
+          Timeframe
+          <select aria-label="Candle timeframe" value={minutes} onChange={(event) => setMinutes(Number(event.target.value))}>
+            <option value={5}>5 minutes</option>
+            <option value={15}>15 minutes</option>
+            <option value={60}>1 hour</option>
+          </select>
+        </label>
+      </div>
+      {chartBars.length ? (
         <Candles
           symbol={symbol}
-          bars={displayed}
-          hours={5 / 60}
+          bars={chartBars}
+          hours={minutes / 60}
           activity={[]}
-          description={
-            symbol +
-            " five-minute exchange candles, including the forming candle when available"
-          }
+          description={symbol + " " + minutes + "-minute Delta India candlesticks"}
         />
-      )}
+      ) : <p role="status">Waiting for exchange candles.</p>}
+      <p className="muted">
+        {displayed.length > bars.length ? "Latest candle is forming." : "Showing finalized candles."} Strategies evaluate on finalized five-minute candles.
+      </p>
+      <details>
+        <summary>Quote details</summary>
+        {last && <p>Last trade observed at {new Date(last.timestamp_us / 1000).toISOString()}</p>}
       <dl>
         {(
           [
@@ -225,6 +255,7 @@ function ExchangeQuote({ symbol, bars }: { symbol: string; bars: Bar[] }) {
           </div>
         ))}
       </dl>
+      </details>
     </section>
   );
 }
@@ -277,10 +308,12 @@ export function LiveMarketPanel({
   trade,
   marketplace,
   bot,
+  strategies,
 }: {
   trade: (symbol: "BTCUSD" | "ETHUSD") => void;
   marketplace: () => void;
   bot: () => void;
+  strategies: () => void;
 }) {
   const [symbol, select] = useState("BTCUSD");
   const market = useQuery({
@@ -293,14 +326,21 @@ export function LiveMarketPanel({
     mutationFn: () => request("/live-paper/session", {}),
     onSuccess: () => market.refetch(),
   });
+  const subscriptions = useQuery({
+    queryKey: [...PAPER_QUERY, "subscriptions"],
+    queryFn: ({ signal }) => paperApi.subscriptions(signal),
+    enabled: Boolean(market.data?.session_id),
+    refetchInterval: 5000,
+  });
+  const active = subscriptions.data?.items.filter((item) => item.status !== "stopped") ?? [];
+  const signals = active
+    .filter((item) => item.instrument === symbol && item.latest_signal)
+    .sort((a, b) => (b.latest_signal?.ts ?? 0) - (a.latest_signal?.ts ?? 0))
+    .slice(0, 4);
   const frame = market.data;
   return (
     <section className="live-markets guardian-stack">
-      <h1 className="market-head">
-        Markets move.
-        <br />
-        Your strategies <em>adapt.</em>
-      </h1>
+      <h1>Markets</h1>
       {frame && !frame.enabled && (
         <p>
           Live market is unavailable in this environment.{" "}
@@ -336,11 +376,7 @@ export function LiveMarketPanel({
               />
             </section>
             <aside className="g-panel live-market-actions v4-stack">
-              <h2>Trade on paper</h2>
-              <p>
-                Quotes update as trades arrive. Strategies and paper orders
-                follow finalized five-minute candles from Delta India.
-              </p>
+              <h2>Paper trading</h2>
               {(symbol === "BTCUSD" || symbol === "ETHUSD") && (
                 <button
                   className="action"
@@ -350,13 +386,29 @@ export function LiveMarketPanel({
                   Open {symbol} paper order
                 </button>
               )}
-              <button onClick={marketplace}>Explore Marketplace ↗</button>
-              <button onClick={bot}>Build your own bot ↗</button>
-              <a href="?market=replay&view=library">
-                Explore recorded scenarios ↗
-              </a>
+              {symbol !== "BTCUSD" && symbol !== "ETHUSD" && <p>Market data only for this asset.</p>}
+              <h3>Strategy activity</h3>
+              {subscriptions.isError ? <ActionError error={subscriptions.error} /> : signals.length ? (
+                <ul className="market-signals">
+                  {signals.map((item) => item.latest_signal && (
+                    <li key={item.id}>
+                      <strong>{item.name}</strong>
+                      <span>{item.latest_signal.side} · {utc(item.latest_signal.ts)}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p>{active.length ? "No strategy signal for this asset yet." : "Activate a paper strategy to see its signals here."}</p>
+              )}
+              {active.length ? <button onClick={strategies}>View my strategies</button> : (
+                <div className="g-controls">
+                  <button onClick={marketplace}>Explore Marketplace</button>
+                  <button onClick={bot}>Build a bot</button>
+                </div>
+              )}
             </aside>
           </div>
+          {active.length > 0 && <LiveValuation />}
         </>
       )}
     </section>
@@ -1048,18 +1100,15 @@ export function HistoricalMarketLibrary({
               <small>
                 {synthetic ? "Model-generated markets" : "Recorded markets"}
               </small>
-              <h1>
-                Every market tells
-                <br />a different <em>story.</em>
-              </h1>
+              <h1>{synthetic ? "Test a market condition" : "Historical scenarios"}</h1>
+              {synthetic && <p>Choose a hypothetical market, then run your selected strategies and compare their outcomes with Guardian on and off.</p>}
             </div>
           </header>
+          {library.isPending && <p role="status">Loading scenarios…</p>}
           {library.data && !items.length && (
-            <p>
-              This workspace has no recorded scenarios. Explore the same replay
-              tools on model-generated prices.{" "}
-              <a href="?market=synthetic">Open the Synthetic Scenario Lab</a>.
-            </p>
+            synthetic ? <p>No synthetic scenarios are available.</p> : (
+              <p>No recorded scenarios are available. <a href="?market=synthetic">Try a synthetic scenario</a>.</p>
+            )
           )}
           <div className="scenario-gallery">
             {items.map((item) => (
@@ -1069,7 +1118,7 @@ export function HistoricalMarketLibrary({
                 data-direction={item.change < 0 ? "down" : "up"}
               >
                 <small>
-                  {item.category} · BTCUSD · {utc(item.start).slice(0, 10)}
+                  {item.category} · BTCUSD{item.observed && " · " + utc(item.start).slice(0, 10)}
                 </small>
                 <h2>{item.label}</h2>
                 <p>
@@ -1078,8 +1127,16 @@ export function HistoricalMarketLibrary({
                     : "Model-generated prices"}{" "}
                   · {item.observations} candles
                 </p>
+                {synthetic ? (
+                  <details>
+                    <summary>Scenario profile</summary>
+                    {chart(item)}
+                    <p>Model return {pct(item.change)} · Drawdown {pct(item.max_drawdown)}</p>
+                  </details>
+                ) : (
+                  <>
                 {chart(item)}
-                {item.observed && <a href={item.source}>Market-data source</a>}
+                <a href={item.source}>Market-data source</a>
                 <dl>
                   <div>
                     <dt>Return</dt>
@@ -1094,6 +1151,8 @@ export function HistoricalMarketLibrary({
                     <dd>{pct(item.volatility_per_bar)}</dd>
                   </div>
                 </dl>
+                  </>
+                )}
                 <button
                   onClick={() => {
                     setBlind(true);

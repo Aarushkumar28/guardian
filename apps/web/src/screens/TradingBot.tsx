@@ -579,6 +579,8 @@ function VersionWork({
           <form onSubmit={backtest}>
             <fieldset disabled={busy} className="market-fieldset">
               <legend>Historical backtest</legend>
+              <details>
+                <summary>Backtest dates and data</summary>
               <div className="form-grid">
                 <label>
                   Historical dataset
@@ -614,6 +616,7 @@ function VersionWork({
                   />
                 </label>
               </div>
+              </details>
               <button>Run backtest</button>
             </fieldset>
           </form>
@@ -694,7 +697,7 @@ function VersionWork({
                 required
               />
             </label>
-            <button>{live && !(previewCurrent && livePreview?.fit.status === "estimated") ? "Check with Guardian" : "Activate in current session"}</button>
+            <button>{live && !(previewCurrent && livePreview?.fit.status === "estimated") ? "Preview with Guardian" : "Activate in current session"}</button>
             {livePreview && (
               <p role="status">
                 {!previewCurrent ? "Refresh the preview at the current market close."

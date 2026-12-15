@@ -683,7 +683,7 @@ export function MyStrategies({
         </>
       )}
       <section className="panel market-table">
-        <h3>Strategy instances</h3>
+        <h2>My strategies</h2>
         {onCompare && (
           <button
             type="button"
@@ -751,6 +751,9 @@ export function MyStrategies({
                       {item.source_type} · {item.instrument}
                       {item.execution_mode === "live_paper" && " · Live paper"}
                     </div>
+                    {item.latest_signal && (
+                      <small>Last signal {item.latest_signal.side} · {time(item.latest_signal.ts)}</small>
+                    )}
                   </th>
                   <td>{item.status}</td>
                   <td>

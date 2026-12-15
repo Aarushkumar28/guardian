@@ -51,15 +51,6 @@ export function PaperRiskPanel() {
       title="Paper portfolio risk"
       aside={ladder_level && <LevelChip level={ladder_level} />}
     >
-      <p className="muted">
-        Session candle marks · simulated {horizon_days}-day scenarios · funding
-        excluded
-      </p>
-      {market_as_of != null && (
-        <p className="muted">
-          As of {asOf(market_as_of)} · {number(fill_count)} recorded paper fills
-        </p>
-      )}
       {quote_status && <p role="status">{status[quote_status]}</p>}
       {report && (
         <>
@@ -74,6 +65,17 @@ export function PaperRiskPanel() {
               {money(report.es95, PAPER_UI.currencyDigits)}
             </strong>
           </div>
+          <details>
+            <summary>Risk calculation details</summary>
+      <p className="muted">
+        Session candle marks · simulated {horizon_days}-day scenarios · funding
+        excluded
+      </p>
+      {market_as_of != null && (
+        <p className="muted">
+          As of {asOf(market_as_of)} · {number(fill_count)} recorded paper fills
+        </p>
+      )}
           <dl className="market-metrics">
             <div>
               <dt>Bootstrap range</dt>
@@ -87,6 +89,7 @@ export function PaperRiskPanel() {
               <dd>{money(budget)}</dd>
             </div>
           </dl>
+          </details>
           {account.positions.length > ZERO && (
             <section className="portfolio-contributions">
               <h4>Tail loss by strategy</h4>

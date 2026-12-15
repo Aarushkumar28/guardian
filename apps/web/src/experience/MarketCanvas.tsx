@@ -96,7 +96,12 @@ export function Candles({
     };
   }, [symbol, hours]);
   useEffect(() => {
-    if (!series.current || !bars.length) return;
+    if (!series.current) return;
+    if (!bars.length) {
+      series.current.setData([]);
+      last.current = undefined;
+      return;
+    }
     const stamp = last.current;
     if (stamp === undefined || !bars.some((b) => b.time === stamp)) {
       series.current.setData(

@@ -396,7 +396,7 @@ function SubscriptionForm({
   }
   return (
     <section className="panel" aria-labelledby="subscription-title">
-      <h3 id="subscription-title">Check before subscribing</h3>
+      <h3 id="subscription-title">Preview portfolio impact</h3>
       {history.data && !history.data.available && (
         <p>
           Run matching backtests for this strategy and your subscribed
@@ -523,7 +523,10 @@ function SubscriptionForm({
                 required
               />
             </label>
-            <ConfigFields defaults={defaults} subscription />
+            <details>
+              <summary>Strategy settings</summary>
+              <ConfigFields defaults={defaults} subscription />
+            </details>
           </div>
           <p className="muted">
             See what a new position at the target size could add to your current
@@ -531,7 +534,7 @@ function SubscriptionForm({
             strategy separately in My strategies.
           </p>
           <button className="primary" type="submit">
-            {review ? "Recheck fit" : "Check fit with my book"}
+            {review ? "Recheck fit" : "Preview with Guardian"}
           </button>
         </fieldset>
       </form>
@@ -570,7 +573,9 @@ function SubscriptionForm({
                   </dd>
                 </div>
               </dl>
-              {review.fit.stress && <ScenarioTable rows={review.fit.stress} />}
+              <details>
+                <summary>Stress scenarios and assumptions</summary>
+                {review.fit.stress && <ScenarioTable rows={review.fit.stress} />}
               <p className="muted">
                 Same two-day scenarios as Risk Desk. This assumes a fresh long
                 entry, regardless of the next signal.
@@ -580,6 +585,7 @@ function SubscriptionForm({
                   Paper prices as of {timestamp(review.fit.market_as_of)}
                 </p>
               )}
+              </details>
             </>
           ) : (
             <p>{fitStatus[review.fit.status]}</p>
@@ -598,8 +604,7 @@ function SubscriptionForm({
       {validation && <p role="alert">{validation}</p>}
       {error instanceof ApiError && error.code === "http_404" ? (
         <p role="alert">
-          The connected Guardian API does not have the Marketplace fit route.
-          Open the P3 preview with its matching API.
+          Portfolio preview is unavailable. Try again before subscribing.
         </p>
       ) : (
         error != null && <ActionError error={error} />
