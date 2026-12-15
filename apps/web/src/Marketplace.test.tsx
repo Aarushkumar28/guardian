@@ -245,7 +245,7 @@ it("subscribes using backend-reserved capital and reports insufficient capital",
   expect(screen.queryByRole("button", { name: /^Subscribe$/ })).toBeNull();
   fireEvent.change(capital, { target: { value: "50001" } });
   fireEvent.click(
-    screen.getByRole("button", { name: "Check fit with my book" }),
+    screen.getByRole("button", { name: "Preview with Guardian" }),
   );
   expect(
     await screen.findByText(/exceeds unallocated paper capital/),
@@ -256,13 +256,13 @@ it("subscribes using backend-reserved capital and reports insufficient capital",
   ).toBe(true);
   fireEvent.change(capital, { target: { value: "10000" } });
   fireEvent.click(
-    screen.getByRole("button", { name: "Check fit with my book" }),
+    screen.getByRole("button", { name: "Preview with Guardian" }),
   );
   expect(await screen.findByText("$100.00 → $220.00")).toBeTruthy();
   fireEvent.change(capital, { target: { value: "9000" } });
   expect(screen.queryByRole("button", { name: /^Subscribe$/ })).toBeNull();
   fireEvent.click(
-    screen.getByRole("button", { name: "Check fit with my book" }),
+    screen.getByRole("button", { name: "Preview with Guardian" }),
   );
   fireEvent.click(await screen.findByRole("button", { name: /^Subscribe$/ }));
   expect(await screen.findByText(/allocated. Open My Strategies/)).toBeTruthy();
