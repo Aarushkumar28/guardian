@@ -1,0 +1,58 @@
+uv run ruff check .
+WARN Ignoring non-directory workspace member: /Users/aarushkumar/Downloads/carni4/packages/.DS_Store
+All checks passed!
+uv run ruff format --check .
+WARN Ignoring non-directory workspace member: /Users/aarushkumar/Downloads/carni4/packages/.DS_Store
+90 files already formatted
+WARN Ignoring non-directory workspace member: /Users/aarushkumar/Downloads/carni4/packages/.DS_Store
+Success: no issues found in 41 source files
+WARN Ignoring non-directory workspace member: /Users/aarushkumar/Downloads/carni4/packages/.DS_Store
+Success: no issues found in 2 source files
+uv run pytest
+WARN Ignoring non-directory workspace member: /Users/aarushkumar/Downloads/carni4/packages/.DS_Store
+..ss.................................................................... [ 27%]
+........................................................................ [ 54%]
+........................................................................ [ 82%]
+...............................................                          [100%]
+=============================== warnings summary ===============================
+.venv/lib/python3.12/site-packages/fastapi/testclient.py:1
+  /Users/aarushkumar/Downloads/carni4/.venv/lib/python3.12/site-packages/fastapi/testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+261 passed, 2 skipped, 1 warning in 110.74s (0:01:50)
+
+> guardian-web@0.1.0 lint
+> eslint . && npm test
+
+
+> guardian-web@0.1.0 test
+> vitest run
+
+
+ RUN  v4.1.12 /Users/aarushkumar/Downloads/carni4/apps/web
+
+
+ Test Files  11 passed (11)
+      Tests  70 passed (70)
+   Start at  12:30:26
+   Duration  3.01s (transform 1.01s, setup 1.58s, import 2.69s, tests 3.53s, environment 4.52s)
+
+
+> guardian-web@0.1.0 typecheck
+> tsc --noEmit
+
+
+> guardian-web@0.1.0 build
+> tsc --noEmit && vite build && node scripts/verify-offline.mjs
+
+vite v6.4.6 building for production...
+transforming...
+✓ 102 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.65 kB │ gzip:   0.39 kB
+dist/assets/index-BnhTqBcS.css   20.65 kB │ gzip:   5.82 kB
+dist/assets/index-B9GOdNlv.js   494.69 kB │ gzip: 155.83 kB
+✓ built in 807ms
+Offline bundle check passed: no external resource/network origins; only namespace/diagnostic identifiers and chart attribution navigation allowed.

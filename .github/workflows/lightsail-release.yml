@@ -1,0 +1,71 @@
+name: Lightsail release image
+
+on:
+  push:
+    branches:
+      - "codex/lightsail-release-*"
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+    env:
+      RELEASE_IMAGE: guardian:release-${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build x86-64 release off-host
+        run: docker build -f infra/Dockerfile.render -t "$RELEASE_IMAGE" .
+      - name: Check two-container deployment and route isolation
+        working-directory: infra/lightsail
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'GUARDIAN_IMAGE=%s\nGUARDIAN_PUBLIC_HOST=localhost\n' "$RELEASE_IMAGE" > .env
+          (umask 077; printf 'DELTA_DEMO_ACCESS_TOKEN=runner-probe-only\n' > .env.presenter)
+          mkdir -p state/{public,presenter,edge-data,edge-config} recordings
+          cat > smoke.yaml <<'COMPOSE'
+          services:
+            public:
+              environment:
+                GUARDIAN_DELTA_DISTRIBUTION_AUTHORIZED: "false"
+                GUARDIAN_RECORDINGS_DIR: !reset null
+            presenter:
+              environment:
+                GUARDIAN_RECORDINGS_DIR: !reset null
+          COMPOSE
+          compose=(docker compose -f compose.yaml -f smoke.yaml)
+          trap '"${compose[@]}" ps; "${compose[@]}" logs --tail 40; "${compose[@]}" down' EXIT
+          "${compose[@]}" config --quiet
+          "${compose[@]}" up -d --wait --wait-timeout 150
+          curl -kfsS https://localhost/api/healthz
+          curl -kfsS https://localhost:8443/api/healthz
+          test "$(curl -ksS -o /dev/null -w '%{http_code}' https://localhost/api/delta-demo/account)" = 404
+          test "$(curl -ksS -o /dev/null -w '%{http_code}' https://localhost:8443/api/delta-demo/account)" = 401
+          curl -kfsS -H 'Authorization: Bearer runner-probe-only' https://localhost:8443/api/delta-demo/connection |
+            python3 -c 'import json,sys; assert json.load(sys.stdin)["state"] == "unconfigured"'
+          for sample in 1 2 3; do
+            docker stats --no-stream $("${compose[@]}" ps -q)
+            for container in $("${compose[@]}" ps -q); do
+              test "$(docker inspect --format '{{.State.OOMKilled}} {{.RestartCount}}' "$container")" = 'false 0'
+            done
+            sleep 10
+          done
+      - name: Publish checked release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker image save "$RELEASE_IMAGE" | gzip -1 > guardian-linux-amd64.tar.gz
+          git archive "$GITHUB_SHA" infra/lightsail | gzip > guardian-lightsail-config.tar.gz
+          printf '%s\n' "$RELEASE_IMAGE" > guardian-image-tag.txt
+          sha256sum guardian-linux-amd64.tar.gz guardian-lightsail-config.tar.gz guardian-image-tag.txt > SHA256SUMS
+          gh release create "lightsail-${GITHUB_SHA:0:12}" \
+            --target "$GITHUB_SHA" --prerelease --title "Guardian Lightsail bundle" \
+            --notes "Linux AMD64 application image and credential-free Compose setup. Recorded data is provisioned separately on the authorized host." \
+            guardian-linux-amd64.tar.gz guardian-lightsail-config.tar.gz guardian-image-tag.txt SHA256SUMS

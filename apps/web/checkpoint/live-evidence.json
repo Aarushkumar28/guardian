@@ -1,0 +1,858 @@
+{
+  "simulated": true,
+  "source_tag": "p3-complete",
+  "seed": 42,
+  "k": 3000,
+  "note": "read-only evidence after direct browser walkthrough; never imported by UI",
+  "health": {
+    "status": "ok",
+    "service": "guardian-api",
+    "replay_loaded": true,
+    "warm": true,
+    "enforcement_mode": "suggest",
+    "kill_switch": true,
+    "mode": "replay",
+    "enforcement": "suggest",
+    "simulated": true
+  },
+  "read_timings_ms": {
+    "health": 42.20504200202413,
+    "replay": 1.8391250050626695,
+    "portfolio": 4.969166999217123,
+    "collisions": 312.73591599892825,
+    "settings": 1.488415990024805,
+    "audit_verify": 1.6095830069389194
+  },
+  "replay": {
+    "simulated": true,
+    "run_id": "46916765-8db4-40f2-b98a-df5fd8c7c3d3",
+    "preset": "long_run",
+    "seed": 42,
+    "k": 3000,
+    "tick_index": 0,
+    "status": "paused",
+    "speed": 1.0,
+    "artifact_digest": "041a50579894a90989da8699d8e401adb8a09d9c98272b16ccf3a44dfd3e6c54"
+  },
+  "portfolio": {
+    "simulated": true,
+    "run_id": "46916765-8db4-40f2-b98a-df5fd8c7c3d3",
+    "tick_index": 0,
+    "ts": "2026-01-05T06:00:00+00:00",
+    "book": {
+      "simulated": true,
+      "coverage_valid": true,
+      "coverage_note": "stress coverage valid",
+      "es95": 1599.7120924576295,
+      "var95": 1549.2038316899366,
+      "contributions": {
+        "A": 909.7856830507401,
+        "MANUAL": 689.9264094068898
+      },
+      "shares": {
+        "A": 0.5687183883526447,
+        "MANUAL": 0.4312816116473554
+      },
+      "ci_low": 1553.6606710950985,
+      "ci_high": 1672.168713268142,
+      "confidence": "high",
+      "k": 6007,
+      "warnings": []
+    },
+    "positions": [
+      {
+        "simulated": true,
+        "strategy_id": null,
+        "instrument": {
+          "simulated": true,
+          "symbol": "BTC-PERP",
+          "underlying": "BTC",
+          "kind": "perp",
+          "strike": null,
+          "expiry": null,
+          "multiplier": 1.0,
+          "proxy": null
+        },
+        "size": 0.1,
+        "avg_price": 100176.66721636422
+      },
+      {
+        "simulated": true,
+        "strategy_id": "A",
+        "instrument": {
+          "simulated": true,
+          "symbol": "A-2026-01-05T06:00:00+00:00-call",
+          "underlying": "BTC",
+          "kind": "call",
+          "strike": 105164.46768364572,
+          "expiry": "2026-01-12T06:00:00Z",
+          "multiplier": 1.0,
+          "proxy": null
+        },
+        "size": -0.5,
+        "avg_price": 722.8544731166114
+      },
+      {
+        "simulated": true,
+        "strategy_id": "A",
+        "instrument": {
+          "simulated": true,
+          "symbol": "A-2026-01-05T06:00:00+00:00-put",
+          "underlying": "BTC",
+          "kind": "put",
+          "strike": 95148.80409472706,
+          "expiry": "2026-01-12T06:00:00Z",
+          "multiplier": 1.0,
+          "proxy": null
+        },
+        "size": -0.5,
+        "avg_price": 608.8008405642211
+      }
+    ],
+    "strategies": [
+      {
+        "simulated": true,
+        "id": "A",
+        "label": "A",
+        "is_manual": false,
+        "allocation": null,
+        "allocation_note": "risk budget uses equal unit weights; capital unspecified",
+        "level": "green",
+        "budget": 1599.7120924576295,
+        "used": 909.7856830507399,
+        "utilisation": 0.5687183883526447,
+        "position_count": 2,
+        "gross_notional": 100156.6358891864
+      },
+      {
+        "simulated": true,
+        "id": "MANUAL",
+        "label": "MANUAL",
+        "is_manual": true,
+        "allocation": null,
+        "allocation_note": "risk budget uses equal unit weights; capital unspecified",
+        "level": "green",
+        "budget": 1599.7120924576295,
+        "used": 689.9264094068897,
+        "utilisation": 0.4312816116473554,
+        "position_count": 1,
+        "gross_notional": 10015.66358891864
+      }
+    ],
+    "ladder_level": "green",
+    "source": "api_derived",
+    "artifact_digest": "041a50579894a90989da8699d8e401adb8a09d9c98272b16ccf3a44dfd3e6c54"
+  },
+  "collisions": {
+    "simulated": true,
+    "empirical": [
+      {
+        "simulated": true,
+        "n_calm": 54,
+        "n_normal": 35,
+        "n_stress": 60,
+        "rho_calm_ci": [
+          0.9851198153545577,
+          0.998523028230336
+        ],
+        "rho_stress_ci": [
+          0.9416943286360544,
+          0.9840767919945637
+        ],
+        "jump_ci": [
+          -0.053648876905531336,
+          -0.008095740899059648
+        ],
+        "low_confidence": false,
+        "a": "A",
+        "b": "C",
+        "score": 0.9756191002592931,
+        "cos": 0.0,
+        "rho_calm": 0.9956204804526394,
+        "rho_stress": 0.9670470801764306,
+        "jump": -0.028573400276208805,
+        "coexceed": 0.75,
+        "reason": "stress rho +0.97, calm rho +1.00, jump -0.03, exposure cos +0.00, joint tail 75%",
+        "method": "empirical",
+        "n_unit": "days",
+        "headline_eligible": true
+      },
+      {
+        "simulated": true,
+        "n_calm": 54,
+        "n_normal": 35,
+        "n_stress": 60,
+        "rho_calm_ci": [
+          0.09389721594640144,
+          0.8021771207013979
+        ],
+        "rho_stress_ci": [
+          -0.06934148613326029,
+          0.5934477065153408
+        ],
+        "jump_ci": [
+          -0.6846474330036822,
+          0.2931639216864851
+        ],
+        "low_confidence": false,
+        "a": "D",
+        "b": "E",
+        "score": 0.36055276848343043,
+        "cos": 0.0,
+        "rho_calm": 0.49379490576536444,
+        "rho_stress": 0.30344899536260156,
+        "jump": -0.19034591040276289,
+        "coexceed": 0.125,
+        "reason": "stress rho +0.30, calm rho +0.49, jump -0.19, exposure cos +0.00, joint tail 12%",
+        "method": "empirical",
+        "n_unit": "days",
+        "headline_eligible": true
+      },
+      {
+        "simulated": true,
+        "n_calm": 54,
+        "n_normal": 35,
+        "n_stress": 60,
+        "rho_calm_ci": [
+          -0.7213734014418114,
+          0.15344469536213504
+        ],
+        "rho_stress_ci": [
+          0.0997796329217002,
+          0.7124984003445517
+        ],
+        "jump_ci": [
+          0.15622640709639563,
+          1.268908219077036
+        ],
+        "low_confidence": false,
+        "a": "E",
+        "b": "MANUAL",
+        "score": 0.3237382931301527,
+        "cos": 0.0,
+        "rho_calm": -0.3522491699185287,
+        "rho_stress": 0.46248327590021815,
+        "jump": 0.8147324458187468,
+        "coexceed": 0.125,
+        "reason": "stress rho +0.46, calm rho -0.35, jump +0.81, exposure cos +0.00, joint tail 12%",
+        "method": "empirical",
+        "n_unit": "days",
+        "headline_eligible": true
+      },
+      {
+        "simulated": true,
+        "n_calm": 54,
+        "n_normal": 35,
+        "n_stress": 60,
+        "rho_calm_ci": [
+          -0.1431149644877079,
+          0.7368819169704919
+        ],
+        "rho_stress_ci": [
+          -0.7002821860846569,
+          -0.165821433868492
+        ],
+        "jump_ci": [
+          -1.3033571799662018,
+          -0.23333516363636028
+        ],
+        "low_confidence": false,
+        "a": "C",
+        "b": "MANUAL",
+        "score": 0.10952083866027264,
+        "cos": 0.0,
+        "rho_calm": 0.3650694622009088,
+        "rho_stress": -0.47142585158483047,
+        "jump": -0.8364953137857393,
+        "coexceed": 0.125,
+        "reason": "stress rho -0.47, calm rho +0.37, jump -0.84, exposure cos +0.00, joint tail 12%",
+        "method": "empirical",
+        "n_unit": "days",
+        "headline_eligible": true
+      },
+      {
+        "simulated": true,
+        "n_calm": 54,
+        "n_normal": 35,
+        "n_stress": 60,
+        "rho_calm_ci": [
+          -0.20961651550226357,
+          0.7171652225811189
+        ],
+        "rho_stress_ci": [
+          -0.6515070430337878,
+          -0.17315560362528615
+        ],
+        "jump_ci": [
+          -1.2616068499687756,
+          -0.16454518272327193
+        ],
+        "low_confidence": false,
+        "a": "A",
+        "b": "MANUAL",
+        "score": 0.09838234902826191,
+        "cos": 0.0,
+        "rho_calm": 0.3279411634275397,
+        "rho_stress": -0.45011343063267995,
+        "jump": -0.7780545940602197,
+        "coexceed": 0.0,
+        "reason": "stress rho -0.45, calm rho +0.33, jump -0.78, exposure cos +0.00, joint tail 0%",
+        "method": "empirical",
+        "n_unit": "days",
+        "headline_eligible": true
+      },
+      {
+        "simulated": true,
+        "n_calm": 15,
+        "n_normal": 7,
+        "n_stress": 20,
+        "rho_calm_ci": [
+          -0.6964668809743824,
+          0.15730978584239189
+        ],
+        "rho_stress_ci": [
+          -0.44593312333194973,
+          0.5347109146130891
+        ],
+        "jump_ci": [
+          -0.3582233015806169,
+          0.9672717930219711
+        ],
+        "low_confidence": true,
+        "a": "B",
+        "b": "E",
+        "score": 0.0758081615820263,
+        "cos": 0.0,
+        "rho_calm": -0.20971357139815133,
+        "rho_stress": 0.108297373688609,
+        "jump": 0.3180109450867603,
+        "coexceed": 0.0,
+        "reason": "stress rho +0.11, calm rho -0.21, jump +0.32, exposure cos +0.00, joint tail 0%",
+        "method": "empirical",
+        "n_unit": "days",
+        "headline_eligible": false
+      },
+      {
+        "simulated": true,
+        "n_calm": 54,
+        "n_normal": 35,
+        "n_stress": 60,
+        "rho_calm_ci": [
+          -0.7795239209103524,
+          -0.07131439880926353
+        ],
+        "rho_stress_ci": [
+          -0.280844705618286,
+          0.41936821795508517
+        ],
+        "jump_ci": [
+          -0.03436760568212314,
+          1.0401714348724487
+        ],
+        "low_confidence": false,
+        "a": "A",
+        "b": "D",
+        "score": 0.05253797726209452,
+        "cos": 0.0,
+        "rho_calm": -0.4770235375321231,
+        "rho_stress": 0.0750542532315636,
+        "jump": 0.5520777907636867,
+        "coexceed": 0.375,
+        "reason": "stress rho +0.08, calm rho -0.48, jump +0.55, exposure cos +0.00, joint tail 38%",
+        "method": "empirical",
+        "n_unit": "days",
+        "headline_eligible": true
+      },
+      {
+        "simulated": true,
+        "n_calm": 15,
+        "n_normal": 7,
+        "n_stress": 20,
+        "rho_calm_ci": [
+          -0.32434137917277717,
+          0.6413125623072319
+        ],
+        "rho_stress_ci": [
+          -0.8728835681639413,
+          0.009992062645632774
+        ],
+        "jump_ci": [
+          -1.3098549579555985,
+          0.031871119716665404
+        ],
+        "low_confidence": true,
+        "a": "B",
+        "b": "MANUAL",
+        "score": 0.03850055241614196,
+        "cos": 0.0,
+        "rho_calm": 0.1283351747204732,
+        "rho_stress": -0.5269812648002987,
+        "jump": -0.6553164395207719,
+        "coexceed": 0.0,
+        "reason": "stress rho -0.53, calm rho +0.13, jump -0.66, exposure cos +0.00, joint tail 0%",
+        "method": "empirical",
+        "n_unit": "days",
+        "headline_eligible": false
+      },
+      {
+        "simulated": true,
+        "n_calm": 54,
+        "n_normal": 35,
+        "n_stress": 60,
+        "rho_calm_ci": [
+          -0.8386805980623594,
+          0.42563049701668837
+        ],
+        "rho_stress_ci": [
+          -0.508304487252816,
+          0.5005787301290552
+        ],
+        "jump_ci": [
+          -0.6353507770598601,
+          1.0431318105386873
+        ],
+        "low_confidence": false,
+        "a": "D",
+        "b": "MANUAL",
+        "score": 0.028643661073749323,
+        "cos": 0.0,
+        "rho_calm": -0.31008656303835114,
+        "rho_stress": 0.04091951581964189,
+        "jump": 0.351006078857993,
+        "coexceed": 0.25,
+        "reason": "stress rho +0.04, calm rho -0.31, jump +0.35, exposure cos +0.00, joint tail 25%",
+        "method": "empirical",
+        "n_unit": "days",
+        "headline_eligible": true
+      },
+      {
+        "simulated": true,
+        "n_calm": 15,
+        "n_normal": 7,
+        "n_stress": 20,
+        "rho_calm_ci": [
+          -0.2987864898447239,
+          0.5775549825915011
+        ],
+        "rho_stress_ci": [
+          -0.40946550271059756,
+          0.4318164418202609
+        ],
+        "jump_ci": [
+          -0.7152362753014296,
+          0.5083787464591847
+        ],
+        "low_confidence": true,
+        "a": "B",
+        "b": "C",
+        "score": 0.0244356581369896,
+        "cos": 0.0,
+        "rho_calm": 0.08145219378996534,
+        "rho_stress": -0.036147994149580975,
+        "jump": -0.11760018793954631,
+        "coexceed": 0.3333333333333333,
+        "reason": "stress rho -0.04, calm rho +0.08, jump -0.12, exposure cos +0.00, joint tail 33%",
+        "method": "empirical",
+        "n_unit": "days",
+        "headline_eligible": false
+      },
+      {
+        "simulated": true,
+        "n_calm": 15,
+        "n_normal": 7,
+        "n_stress": 20,
+        "rho_calm_ci": [
+          -0.39842918591410525,
+          0.4991522388995422
+        ],
+        "rho_stress_ci": [
+          -0.413038627286891,
+          0.3991372657938352
+        ],
+        "jump_ci": [
+          -0.6600679626527969,
+          0.5165039802871707
+        ],
+        "low_confidence": true,
+        "a": "A",
+        "b": "B",
+        "score": 0.0012143379173560787,
+        "cos": 0.0,
+        "rho_calm": 0.004047793057853596,
+        "rho_stress": -0.0752807430099843,
+        "jump": -0.0793285360678379,
+        "coexceed": 0.3333333333333333,
+        "reason": "stress rho -0.08, calm rho +0.00, jump -0.08, exposure cos +0.00, joint tail 33%",
+        "method": "empirical",
+        "n_unit": "days",
+        "headline_eligible": false
+      },
+      {
+        "simulated": true,
+        "n_calm": 54,
+        "n_normal": 35,
+        "n_stress": 60,
+        "rho_calm_ci": [
+          -0.9948836034935167,
+          -0.9531669839751363
+        ],
+        "rho_stress_ci": [
+          -0.9301446122960545,
+          -0.7351771182784541
+        ],
+        "jump_ci": [
+          0.04937955011916029,
+          0.252358846991226
+        ],
+        "low_confidence": false,
+        "a": "A",
+        "b": "E",
+        "score": 0.0,
+        "cos": 0.0,
+        "rho_calm": -0.9862164320195687,
+        "rho_stress": -0.8367726454420575,
+        "jump": 0.14944378657751112,
+        "coexceed": 0.0,
+        "reason": "stress rho -0.84, calm rho -0.99, jump +0.15, exposure cos +0.00, joint tail 0%",
+        "method": "empirical",
+        "n_unit": "days",
+        "headline_eligible": true
+      },
+      {
+        "simulated": true,
+        "n_calm": 15,
+        "n_normal": 7,
+        "n_stress": 20,
+        "rho_calm_ci": [
+          -0.7049140862102545,
+          0.06139755957064316
+        ],
+        "rho_stress_ci": [
+          -0.7498188115182597,
+          0.39230490065337004
+        ],
+        "jump_ci": [
+          -0.5481863021766428,
+          0.8060727893678471
+        ],
+        "low_confidence": true,
+        "a": "B",
+        "b": "D",
+        "score": 0.0,
+        "cos": 0.0,
+        "rho_calm": -0.2754583012397704,
+        "rho_stress": -0.16181299078544897,
+        "jump": 0.11364531045432141,
+        "coexceed": 0.0,
+        "reason": "stress rho -0.16, calm rho -0.28, jump +0.11, exposure cos +0.00, joint tail 0%",
+        "method": "empirical",
+        "n_unit": "days",
+        "headline_eligible": false
+      },
+      {
+        "simulated": true,
+        "n_calm": 54,
+        "n_normal": 35,
+        "n_stress": 60,
+        "rho_calm_ci": [
+          -0.7884603717867074,
+          -0.055304389623837276
+        ],
+        "rho_stress_ci": [
+          -0.3977053133587395,
+          0.30866546674747236
+        ],
+        "jump_ci": [
+          -0.14811886182356454,
+          0.9082546822691988
+        ],
+        "low_confidence": false,
+        "a": "C",
+        "b": "D",
+        "score": 0.0,
+        "cos": 0.0,
+        "rho_calm": -0.47295992824452887,
+        "rho_stress": -0.05821241515249008,
+        "jump": 0.4147475130920388,
+        "coexceed": 0.25,
+        "reason": "stress rho -0.06, calm rho -0.47, jump +0.41, exposure cos +0.00, joint tail 25%",
+        "method": "empirical",
+        "n_unit": "days",
+        "headline_eligible": true
+      },
+      {
+        "simulated": true,
+        "n_calm": 54,
+        "n_normal": 35,
+        "n_stress": 60,
+        "rho_calm_ci": [
+          -0.9964793783593118,
+          -0.9638332100327633
+        ],
+        "rho_stress_ci": [
+          -0.9543365422743284,
+          -0.8542246594407027
+        ],
+        "jump_ci": [
+          0.02905154819030013,
+          0.1354117016088374
+        ],
+        "low_confidence": false,
+        "a": "C",
+        "b": "E",
+        "score": 0.0,
+        "cos": 0.0,
+        "rho_calm": -0.9901162899718804,
+        "rho_stress": -0.9059418367311387,
+        "jump": 0.08417445324074169,
+        "coexceed": 0.0,
+        "reason": "stress rho -0.91, calm rho -0.99, jump +0.08, exposure cos +0.00, joint tail 0%",
+        "method": "empirical",
+        "n_unit": "days",
+        "headline_eligible": true
+      }
+    ],
+    "source_history_days": {
+      "calm": 32,
+      "normal": 25,
+      "stress": 8
+    },
+    "structural_as_of": "2026-01-11T00:00:00+00:00",
+    "structural": [
+      {
+        "simulated": true,
+        "n_calm": null,
+        "n_normal": null,
+        "n_stress": null,
+        "rho_calm_ci": null,
+        "rho_stress_ci": null,
+        "jump_ci": null,
+        "low_confidence": null,
+        "a": "D",
+        "b": "MANUAL",
+        "score": 1.0,
+        "cos": 1.0,
+        "rho_calm": 1.0,
+        "rho_stress": 1.0,
+        "jump": 0.0,
+        "coexceed": 1.0,
+        "reason": "stress rho +1.00, calm rho +1.00, jump +0.00, exposure cos +1.00, joint tail 100%",
+        "method": "structural",
+        "n_unit": "observed days not applicable",
+        "headline_eligible": false
+      },
+      {
+        "simulated": true,
+        "n_calm": null,
+        "n_normal": null,
+        "n_stress": null,
+        "rho_calm_ci": null,
+        "rho_stress_ci": null,
+        "jump_ci": null,
+        "low_confidence": null,
+        "a": "A",
+        "b": "C",
+        "score": 0.9889274125715399,
+        "cos": 0.9952941770674927,
+        "rho_calm": 0.9878212168315421,
+        "rho_stress": 0.9870444242171575,
+        "jump": -0.0007767926143845694,
+        "coexceed": 0.9900332225913622,
+        "reason": "stress rho +0.99, calm rho +0.99, jump -0.00, exposure cos +1.00, joint tail 99%",
+        "method": "structural",
+        "n_unit": "observed days not applicable",
+        "headline_eligible": false
+      },
+      {
+        "simulated": true,
+        "n_calm": null,
+        "n_normal": null,
+        "n_stress": null,
+        "rho_calm_ci": null,
+        "rho_stress_ci": null,
+        "jump_ci": null,
+        "low_confidence": null,
+        "a": "A",
+        "b": "B",
+        "score": 0.0876172510102623,
+        "cos": 0.0,
+        "rho_calm": 0.15953759927591096,
+        "rho_stress": 0.07951194245497802,
+        "jump": -0.08002565682093295,
+        "coexceed": 0.006644518272425249,
+        "reason": "stress rho +0.08, calm rho +0.16, jump -0.08, exposure cos +0.00, joint tail 1%",
+        "method": "structural",
+        "n_unit": "observed days not applicable",
+        "headline_eligible": false
+      },
+      {
+        "simulated": true,
+        "n_calm": null,
+        "n_normal": null,
+        "n_stress": null,
+        "rho_calm_ci": null,
+        "rho_stress_ci": null,
+        "jump_ci": null,
+        "low_confidence": null,
+        "a": "B",
+        "b": "C",
+        "score": 0.06816584421363107,
+        "cos": 0.0,
+        "rho_calm": 0.14971546258488946,
+        "rho_stress": 0.04650241087632848,
+        "jump": -0.10321305170856099,
+        "coexceed": 0.006644518272425249,
+        "reason": "stress rho +0.05, calm rho +0.15, jump -0.10, exposure cos +0.00, joint tail 1%",
+        "method": "structural",
+        "n_unit": "observed days not applicable",
+        "headline_eligible": false
+      },
+      {
+        "simulated": true,
+        "n_calm": null,
+        "n_normal": null,
+        "n_stress": null,
+        "rho_calm_ci": null,
+        "rho_stress_ci": null,
+        "jump_ci": null,
+        "low_confidence": null,
+        "a": "B",
+        "b": "D",
+        "score": 0.04932970847921414,
+        "cos": 0.0,
+        "rho_calm": -0.09275474536986934,
+        "rho_stress": 0.09865941695842828,
+        "jump": 0.1914141623282976,
+        "coexceed": 0.013289036544850499,
+        "reason": "stress rho +0.10, calm rho -0.09, jump +0.19, exposure cos +0.00, joint tail 1%",
+        "method": "structural",
+        "n_unit": "observed days not applicable",
+        "headline_eligible": false
+      },
+      {
+        "simulated": true,
+        "n_calm": null,
+        "n_normal": null,
+        "n_stress": null,
+        "rho_calm_ci": null,
+        "rho_stress_ci": null,
+        "jump_ci": null,
+        "low_confidence": null,
+        "a": "B",
+        "b": "MANUAL",
+        "score": 0.04932970847921413,
+        "cos": 0.0,
+        "rho_calm": -0.09275474536986938,
+        "rho_stress": 0.09865941695842825,
+        "jump": 0.19141416232829764,
+        "coexceed": 0.013289036544850499,
+        "reason": "stress rho +0.10, calm rho -0.09, jump +0.19, exposure cos +0.00, joint tail 1%",
+        "method": "structural",
+        "n_unit": "observed days not applicable",
+        "headline_eligible": false
+      },
+      {
+        "simulated": true,
+        "n_calm": null,
+        "n_normal": null,
+        "n_stress": null,
+        "rho_calm_ci": null,
+        "rho_stress_ci": null,
+        "jump_ci": null,
+        "low_confidence": null,
+        "a": "A",
+        "b": "D",
+        "score": 0.0,
+        "cos": -0.9680087987148355,
+        "rho_calm": -0.9053346769049382,
+        "rho_stress": -0.8629920786433009,
+        "jump": 0.04234259826163733,
+        "coexceed": 0.006644518272425249,
+        "reason": "stress rho -0.86, calm rho -0.91, jump +0.04, exposure cos -0.97, joint tail 1%",
+        "method": "structural",
+        "n_unit": "observed days not applicable",
+        "headline_eligible": false
+      },
+      {
+        "simulated": true,
+        "n_calm": null,
+        "n_normal": null,
+        "n_stress": null,
+        "rho_calm_ci": null,
+        "rho_stress_ci": null,
+        "jump_ci": null,
+        "low_confidence": null,
+        "a": "A",
+        "b": "MANUAL",
+        "score": 0.0,
+        "cos": -0.9680087987148354,
+        "rho_calm": -0.9053346769049384,
+        "rho_stress": -0.8629920786433007,
+        "jump": 0.042342598261637665,
+        "coexceed": 0.006644518272425249,
+        "reason": "stress rho -0.86, calm rho -0.91, jump +0.04, exposure cos -0.97, joint tail 1%",
+        "method": "structural",
+        "n_unit": "observed days not applicable",
+        "headline_eligible": false
+      },
+      {
+        "simulated": true,
+        "n_calm": null,
+        "n_normal": null,
+        "n_stress": null,
+        "rho_calm_ci": null,
+        "rho_stress_ci": null,
+        "jump_ci": null,
+        "low_confidence": null,
+        "a": "C",
+        "b": "D",
+        "score": 0.0,
+        "cos": -0.9877671184985187,
+        "rho_calm": -0.9559008962854818,
+        "rho_stress": -0.9316680922767685,
+        "jump": 0.024232804008713305,
+        "coexceed": 0.006644518272425249,
+        "reason": "stress rho -0.93, calm rho -0.96, jump +0.02, exposure cos -0.99, joint tail 1%",
+        "method": "structural",
+        "n_unit": "observed days not applicable",
+        "headline_eligible": false
+      },
+      {
+        "simulated": true,
+        "n_calm": null,
+        "n_normal": null,
+        "n_stress": null,
+        "rho_calm_ci": null,
+        "rho_stress_ci": null,
+        "jump_ci": null,
+        "low_confidence": null,
+        "a": "C",
+        "b": "MANUAL",
+        "score": 0.0,
+        "cos": -0.9877671184985187,
+        "rho_calm": -0.9559008962854818,
+        "rho_stress": -0.9316680922767684,
+        "jump": 0.024232804008713416,
+        "coexceed": 0.006644518272425249,
+        "reason": "stress rho -0.93, calm rho -0.96, jump +0.02, exposure cos -0.99, joint tail 1%",
+        "method": "structural",
+        "n_unit": "observed days not applicable",
+        "headline_eligible": false
+      }
+    ]
+  },
+  "settings": {
+    "enforcement_mode": "suggest",
+    "kill_switch": true,
+    "paused_entries": [],
+    "preauth_max_reduction_pct": 20,
+    "simulated": true,
+    "kill_reason": "P4 simulated walkthrough"
+  },
+  "audit_verify": {
+    "simulated": true,
+    "valid": true,
+    "count": 26,
+    "head_hash": "9fe9d6ddabc5d79e5341aee4c2f90eac5d06e04335e71ea30ed703be6e148874"
+  }
+}

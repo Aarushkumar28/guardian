@@ -1,0 +1,14 @@
+{
+	admin off
+}
+
+{$GUARDIAN_PUBLIC_HOST} {
+	@private path /api/delta-demo /api/delta-demo/*
+	respond @private 404
+	reverse_proxy public:10000
+}
+
+https://localhost:8443 {
+	tls internal
+	reverse_proxy presenter-gateway:8080
+}

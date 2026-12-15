@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: guardian-paper-v2
+    runtime: docker
+    plan: free
+    region: singapore
+    branch: main
+    dockerfilePath: ./infra/Dockerfile.render
+    autoDeployTrigger: "off"
+    healthCheckPath: /api/healthz
+    envVars:
+      - key: GUARDIAN_PUBLIC_DEPLOYMENT
+        value: "true"
+      - key: GUARDIAN_DELTA_DISTRIBUTION_AUTHORIZED
+        value: "true"
+      - key: GUARDIAN_LIVE_WORKSPACE
+        value: "true"
+      - key: GUARDIAN_LIVE_MARKET_DEFAULT
+        value: "true"
+      - key: GUARDIAN_MODE
+        value: replay
+      - key: DELTA_DEMO_ORDERS
+        value: "false"

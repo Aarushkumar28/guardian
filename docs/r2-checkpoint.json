@@ -1,0 +1,435 @@
+{
+  "simulated": true,
+  "note": "Observed local R2 browser paper ledger; standalone what-ifs, no replay merge. Recorded fills are not exchange orders.",
+  "orders": [
+    {
+      "after_trade": {
+        "es95": 1606.6113565516987,
+        "ladder_level": "green",
+        "note": "Single-order MANUAL what-if; separate ledger, replay unchanged; excludes earlier paper entries",
+        "simulated": true
+      },
+      "fill_price": 100156.6358891864,
+      "forwarded": false,
+      "id": "d13a4f3faf37ffaabf790b4a1e3453109000ca70f5a88b44e05a8147e99a2665",
+      "override": false,
+      "preflight": {
+        "advisory": true,
+        "confidence": "high",
+        "coverage_valid": true,
+        "delta_usd": 6.899264094069167,
+        "empirical_note": "No observed history for a new order; empirical overlap unavailable",
+        "es_after": 1606.6113565516987,
+        "es_before": 1599.7120924576295,
+        "evaluated_size": 0.001,
+        "forwarded": false,
+        "ladder_after": "green",
+        "ladder_before": "green",
+        "largest_fitting_size": 0.001,
+        "limit_usage_after": [
+          {
+            "limit_usd": 1599.7120924576295,
+            "strategy_id": "A",
+            "used_usd": 909.7856830507401,
+            "utilisation": 0.5687183883526448
+          },
+          {
+            "limit_usd": 1599.7120924576295,
+            "strategy_id": "MANUAL",
+            "used_usd": 696.8256735009586,
+            "utilisation": 0.43559442776382895
+          }
+        ],
+        "limit_usage_before": [
+          {
+            "limit_usd": 1599.7120924576295,
+            "strategy_id": "A",
+            "used_usd": 909.7856830507399,
+            "utilisation": 0.5687183883526447
+          },
+          {
+            "limit_usd": 1599.7120924576295,
+            "strategy_id": "MANUAL",
+            "used_usd": 689.9264094068897,
+            "utilisation": 0.4312816116473554
+          }
+        ],
+        "overlap": [
+          {
+            "empirical": null,
+            "n_calm": null,
+            "n_normal": null,
+            "n_stress": null,
+            "n_unit": "days",
+            "simulated": true,
+            "strategy_id": "MANUAL",
+            "structural": {
+              "a": "MANUAL",
+              "b": "PREFLIGHT",
+              "coexceed": 1.0,
+              "cos": 0.0,
+              "jump": 0.0,
+              "jump_ci": null,
+              "low_confidence": false,
+              "n_calm": 0,
+              "n_normal": 0,
+              "n_stress": 0,
+              "reason": "stress rho +1.00, calm rho +1.00, jump +0.00, exposure cos +0.00, joint tail 100%",
+              "rho_calm": 1.0,
+              "rho_calm_ci": null,
+              "rho_stress": 1.0,
+              "rho_stress_ci": null,
+              "score": 0.8,
+              "simulated": true
+            }
+          },
+          {
+            "empirical": null,
+            "n_calm": null,
+            "n_normal": null,
+            "n_stress": null,
+            "n_unit": "days",
+            "simulated": true,
+            "strategy_id": "A",
+            "structural": {
+              "a": "A",
+              "b": "PREFLIGHT",
+              "coexceed": 0.013289036544850499,
+              "cos": 0.0,
+              "jump": -0.14112538849971942,
+              "jump_ci": null,
+              "low_confidence": false,
+              "n_calm": 0,
+              "n_normal": 0,
+              "n_stress": 0,
+              "reason": "stress rho -0.28, calm rho -0.14, jump -0.14, exposure cos +0.00, joint tail 1%",
+              "rho_calm": -0.14023280409520397,
+              "rho_calm_ci": null,
+              "rho_stress": -0.2813581925949234,
+              "rho_stress_ci": null,
+              "score": 0.0,
+              "simulated": true
+            }
+          }
+        ],
+        "pct_suppressed": false,
+        "percent": 0.004312816116473723,
+        "reason_code": "within_limits",
+        "requested_size": 0.001,
+        "run_id": "cef92311-501f-4354-b7a0-9655b57d1ee6",
+        "side": "buy",
+        "simulated": true,
+        "symbol": "BTC-PERP",
+        "tick_index": 0,
+        "ts": "2026-01-05T06:00:00+00:00",
+        "verdict": "fits"
+      },
+      "request": {
+        "confirm_override": false,
+        "idempotency_key": "b8122cb8-5cbd-4b58-b8fb-2a5771a93c30",
+        "run_id": "cef92311-501f-4354-b7a0-9655b57d1ee6",
+        "side": "buy",
+        "size": "0.001",
+        "symbol": "BTC-PERP",
+        "tick_index": 0
+      },
+      "requested_size": 0.001,
+      "run_id": "cef92311-501f-4354-b7a0-9655b57d1ee6",
+      "side": "buy",
+      "simulated": true,
+      "size": 0.001,
+      "status": "simulated_fill",
+      "strategy_id": "MANUAL",
+      "suggest_only": true,
+      "symbol": "BTC-PERP",
+      "tick_index": 0,
+      "ts": "2026-01-05T06:00:00+00:00"
+    },
+    {
+      "after_trade": {
+        "es95": 3324.5281159748547,
+        "ladder_level": "red",
+        "note": "Single-order MANUAL what-if; separate ledger, replay unchanged; excludes earlier paper entries",
+        "simulated": true
+      },
+      "fill_price": 100156.6358891864,
+      "forwarded": false,
+      "id": "017bd55c607aeb680426075b65c5521846113427cf8bca255ab761cb4d87a451",
+      "override": true,
+      "preflight": {
+        "advisory": true,
+        "confidence": "high",
+        "coverage_valid": true,
+        "delta_usd": 1724.8160235172252,
+        "empirical_note": "No observed history for a new order; empirical overlap unavailable",
+        "es_after": 3324.5281159748547,
+        "es_before": 1599.7120924576295,
+        "evaluated_size": 0.25,
+        "forwarded": false,
+        "ladder_after": "red",
+        "ladder_before": "green",
+        "largest_fitting_size": 0.125,
+        "limit_usage_after": [
+          {
+            "limit_usd": 1599.7120924576295,
+            "strategy_id": "A",
+            "used_usd": 909.7856830507403,
+            "utilisation": 0.5687183883526449
+          },
+          {
+            "limit_usd": 1599.7120924576295,
+            "strategy_id": "MANUAL",
+            "used_usd": 2414.742432924114,
+            "utilisation": 1.509485640765744
+          }
+        ],
+        "limit_usage_before": [
+          {
+            "limit_usd": 1599.7120924576295,
+            "strategy_id": "A",
+            "used_usd": 909.7856830507399,
+            "utilisation": 0.5687183883526447
+          },
+          {
+            "limit_usd": 1599.7120924576295,
+            "strategy_id": "MANUAL",
+            "used_usd": 689.9264094068897,
+            "utilisation": 0.4312816116473554
+          }
+        ],
+        "overlap": [
+          {
+            "empirical": null,
+            "n_calm": null,
+            "n_normal": null,
+            "n_stress": null,
+            "n_unit": "days",
+            "simulated": true,
+            "strategy_id": "MANUAL",
+            "structural": {
+              "a": "MANUAL",
+              "b": "PREFLIGHT",
+              "coexceed": 1.0,
+              "cos": 0.0,
+              "jump": -2.220446049250313e-16,
+              "jump_ci": null,
+              "low_confidence": false,
+              "n_calm": 0,
+              "n_normal": 0,
+              "n_stress": 0,
+              "reason": "stress rho +1.00, calm rho +1.00, jump -0.00, exposure cos +0.00, joint tail 100%",
+              "rho_calm": 1.0,
+              "rho_calm_ci": null,
+              "rho_stress": 0.9999999999999998,
+              "rho_stress_ci": null,
+              "score": 0.7999999999999998,
+              "simulated": true
+            }
+          },
+          {
+            "empirical": null,
+            "n_calm": null,
+            "n_normal": null,
+            "n_stress": null,
+            "n_unit": "days",
+            "simulated": true,
+            "strategy_id": "A",
+            "structural": {
+              "a": "A",
+              "b": "PREFLIGHT",
+              "coexceed": 0.013289036544850499,
+              "cos": 0.0,
+              "jump": -0.14112538849971928,
+              "jump_ci": null,
+              "low_confidence": false,
+              "n_calm": 0,
+              "n_normal": 0,
+              "n_stress": 0,
+              "reason": "stress rho -0.28, calm rho -0.14, jump -0.14, exposure cos +0.00, joint tail 1%",
+              "rho_calm": -0.14023280409520417,
+              "rho_calm_ci": null,
+              "rho_stress": -0.28135819259492345,
+              "rho_stress_ci": null,
+              "score": 0.0,
+              "simulated": true
+            }
+          }
+        ],
+        "pct_suppressed": false,
+        "percent": 1.0782040291183892,
+        "reason_code": "no_headroom",
+        "requested_size": 0.25,
+        "run_id": "cef92311-501f-4354-b7a0-9655b57d1ee6",
+        "side": "buy",
+        "simulated": true,
+        "symbol": "BTC-PERP",
+        "tick_index": 0,
+        "ts": "2026-01-05T06:00:00+00:00",
+        "verdict": "too_big"
+      },
+      "request": {
+        "confirm_override": true,
+        "idempotency_key": "8adbdb39-d476-4b9d-a8c5-c572cf8d9343",
+        "run_id": "cef92311-501f-4354-b7a0-9655b57d1ee6",
+        "side": "buy",
+        "size": "0.25",
+        "symbol": "BTC-PERP",
+        "tick_index": 0
+      },
+      "requested_size": 0.25,
+      "run_id": "cef92311-501f-4354-b7a0-9655b57d1ee6",
+      "side": "buy",
+      "simulated": true,
+      "size": 0.25,
+      "status": "simulated_fill",
+      "strategy_id": "MANUAL",
+      "suggest_only": true,
+      "symbol": "BTC-PERP",
+      "tick_index": 0,
+      "ts": "2026-01-05T06:00:00+00:00"
+    },
+    {
+      "after_trade": {
+        "es95": 2462.120104216242,
+        "ladder_level": "green",
+        "note": "Single-order MANUAL what-if; separate ledger, replay unchanged; excludes earlier paper entries",
+        "simulated": true
+      },
+      "fill_price": 100156.6358891864,
+      "forwarded": false,
+      "id": "6e58c3ae73dfc432314117aeba136f2a89d6ad78753d830e5ce446dbed177e1c",
+      "override": false,
+      "preflight": {
+        "advisory": true,
+        "confidence": "high",
+        "coverage_valid": true,
+        "delta_usd": 862.4080117586125,
+        "empirical_note": "No observed history for a new order; empirical overlap unavailable",
+        "es_after": 2462.120104216242,
+        "es_before": 1599.7120924576295,
+        "evaluated_size": 0.125,
+        "forwarded": false,
+        "ladder_after": "green",
+        "ladder_before": "green",
+        "largest_fitting_size": 0.125,
+        "limit_usage_after": [
+          {
+            "limit_usd": 1599.7120924576295,
+            "strategy_id": "A",
+            "used_usd": 909.7856830507401,
+            "utilisation": 0.5687183883526448
+          },
+          {
+            "limit_usd": 1599.7120924576295,
+            "strategy_id": "MANUAL",
+            "used_usd": 1552.3344211655017,
+            "utilisation": 0.9703836262065496
+          }
+        ],
+        "limit_usage_before": [
+          {
+            "limit_usd": 1599.7120924576295,
+            "strategy_id": "A",
+            "used_usd": 909.7856830507399,
+            "utilisation": 0.5687183883526447
+          },
+          {
+            "limit_usd": 1599.7120924576295,
+            "strategy_id": "MANUAL",
+            "used_usd": 689.9264094068897,
+            "utilisation": 0.4312816116473554
+          }
+        ],
+        "overlap": [
+          {
+            "empirical": null,
+            "n_calm": null,
+            "n_normal": null,
+            "n_stress": null,
+            "n_unit": "days",
+            "simulated": true,
+            "strategy_id": "MANUAL",
+            "structural": {
+              "a": "MANUAL",
+              "b": "PREFLIGHT",
+              "coexceed": 1.0,
+              "cos": 0.0,
+              "jump": -2.220446049250313e-16,
+              "jump_ci": null,
+              "low_confidence": false,
+              "n_calm": 0,
+              "n_normal": 0,
+              "n_stress": 0,
+              "reason": "stress rho +1.00, calm rho +1.00, jump -0.00, exposure cos +0.00, joint tail 100%",
+              "rho_calm": 1.0,
+              "rho_calm_ci": null,
+              "rho_stress": 0.9999999999999998,
+              "rho_stress_ci": null,
+              "score": 0.7999999999999998,
+              "simulated": true
+            }
+          },
+          {
+            "empirical": null,
+            "n_calm": null,
+            "n_normal": null,
+            "n_stress": null,
+            "n_unit": "days",
+            "simulated": true,
+            "strategy_id": "A",
+            "structural": {
+              "a": "A",
+              "b": "PREFLIGHT",
+              "coexceed": 0.013289036544850499,
+              "cos": 0.0,
+              "jump": -0.14112538849971928,
+              "jump_ci": null,
+              "low_confidence": false,
+              "n_calm": 0,
+              "n_normal": 0,
+              "n_stress": 0,
+              "reason": "stress rho -0.28, calm rho -0.14, jump -0.14, exposure cos +0.00, joint tail 1%",
+              "rho_calm": -0.14023280409520417,
+              "rho_calm_ci": null,
+              "rho_stress": -0.28135819259492345,
+              "rho_stress_ci": null,
+              "score": 0.0,
+              "simulated": true
+            }
+          }
+        ],
+        "pct_suppressed": false,
+        "percent": 0.5391020145591945,
+        "reason_code": "within_limits",
+        "requested_size": 0.125,
+        "run_id": "cef92311-501f-4354-b7a0-9655b57d1ee6",
+        "side": "buy",
+        "simulated": true,
+        "symbol": "BTC-PERP",
+        "tick_index": 0,
+        "ts": "2026-01-05T06:00:00+00:00",
+        "verdict": "fits"
+      },
+      "request": {
+        "confirm_override": false,
+        "idempotency_key": "4276bb87-36ec-443e-bd83-c6a15684e484",
+        "run_id": "cef92311-501f-4354-b7a0-9655b57d1ee6",
+        "side": "buy",
+        "size": "0.125",
+        "symbol": "BTC-PERP",
+        "tick_index": 0
+      },
+      "requested_size": 0.125,
+      "run_id": "cef92311-501f-4354-b7a0-9655b57d1ee6",
+      "side": "buy",
+      "simulated": true,
+      "size": 0.125,
+      "status": "simulated_fill",
+      "strategy_id": "MANUAL",
+      "suggest_only": true,
+      "symbol": "BTC-PERP",
+      "tick_index": 0,
+      "ts": "2026-01-05T06:00:00+00:00"
+    }
+  ]
+}
