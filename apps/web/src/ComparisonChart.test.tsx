@@ -1,6 +1,6 @@
 import { render } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
-import { ComparisonChart } from "./ComparisonChart";
+import { ComparisonChart } from "./components/ComparisonChart";
 
 const chart = vi.hoisted(() => {
   const view = {
