@@ -450,10 +450,12 @@ function startInput(ts: number) {
 }
 
 function VersionWork({
+  onContinue,
   bot,
   version,
   onCompare,
 }: {
+  onContinue?: () => void;
   bot: BotDraft;
   version: string;
   onCompare: (id: string) => void;
@@ -466,7 +468,6 @@ function VersionWork({
   const [activated, setActivated] = useState(false);
   const [livePreview, setLivePreview] = useState<{ capital: number; fit: BookFit }>();
   const risk = usePaperRisk();
-  const live = risk.data?.execution_mode === "live_paper";
   const previewCurrent = livePreview?.fit.snapshot_id === risk.data?.snapshot_id && !risk.data?.quote_status;
   const [requestId, setRequestId] = useState(() => crypto.randomUUID());
   const queries = useQueryClient();
@@ -541,11 +542,11 @@ function VersionWork({
     if (!sessionId) return;
     const capital = Number(new FormData(event.currentTarget).get("capital"));
     void task(async () => {
-      if (live && (!previewCurrent || livePreview?.capital !== capital)) {
+      if (!previewCurrent || livePreview?.capital !== capital) {
         setLivePreview({ capital, fit: await botApi.fit(key, version, capital) });
         return;
       }
-      if (live && (livePreview?.fit.status !== "estimated" || !livePreview.fit.can_reserve)) return;
+      if (livePreview?.fit.status !== "estimated" || !livePreview.fit.can_reserve) return;
       await botApi.activate(key, version, {
         allocated_capital: capital,
         session_id: sessionId,
@@ -651,31 +652,16 @@ function VersionWork({
         )}
         <hr />
         <h4>How this changes your risk</h4>
-        {live ? (
-          <p>Preview a target-sized entry against your live paper portfolio. Your rules determine when an entry actually happens.</p>
-        ) : fit.data?.available ? (
-          <>
-            <p>
-              {fit.data.overlap_verdict} · {fit.data.risk_note}
-            </p>
-            <details>
-              <summary>Compare with your algorithms</summary>
-              {Object.entries(fit.data.overlaps).map(([name, score]) => (
-                <p key={name}>
-                  {name} · {number(score)}
-                </p>
-              ))}
-              <p>
-                Effective bets {number(fit.data.before_bets)} →{" "}
-                {number(fit.data.after_bets)}
-              </p>
-            </details>
-          </>
-        ) : (
-          <p>
-            Backtest this version over the same history as your other algorithms
-            to check its fit.
-          </p>
+        <p>Preview a target-sized entry against the current paper portfolio. The strategy's rules still determine when it enters.</p>
+        {fit.data?.available && (
+          <details>
+            <summary>Historical fit with your algorithms</summary>
+            <p>{fit.data.overlap_verdict} · {fit.data.risk_note}</p>
+            {Object.entries(fit.data.overlaps).map(([name, score]) => (
+              <p key={name}>{name} · {number(score)}</p>
+            ))}
+            <p>Effective bets {number(fit.data.before_bets)} → {number(fit.data.after_bets)}</p>
+          </details>
         )}
         <form onSubmit={activate}>
           <fieldset
@@ -697,7 +683,7 @@ function VersionWork({
                 required
               />
             </label>
-            <button>{live && !(previewCurrent && livePreview?.fit.status === "estimated") ? "Preview with Guardian" : "Activate in current session"}</button>
+            <button>{!(previewCurrent && livePreview?.fit.status === "estimated") ? "Preview with Guardian" : "Activate in current session"}</button>
             {livePreview && (
               <p role="status">
                 {!previewCurrent ? "Refresh the preview at the current market close."
@@ -712,7 +698,7 @@ function VersionWork({
         )}
         {activated && (
           <p role="status">
-            Strategy activated. View execution in My Strategies.
+            Strategy activated. {onContinue && <button onClick={onContinue}>Continue to My Strategies</button>}
           </p>
         )}
         <ActionError error={error} />
@@ -722,7 +708,7 @@ function VersionWork({
   );
 }
 
-export function TradingBot({ onCompare }: { onCompare: (id: string) => void }) {
+export function TradingBot({ onCompare, onContinue }: { onCompare: (id: string) => void; onContinue?: () => void }) {
   const [config, setConfig] = useState<BotConfig | null>(null);
   const [selected, setSelected] = useState<BotDraft | null>(null);
   const [version, setVersion] = useState("");
@@ -892,7 +878,7 @@ export function TradingBot({ onCompare }: { onCompare: (id: string) => void }) {
         </section>
       )}
       {selected && version && (
-        <VersionWork
+        <VersionWork onContinue={onContinue}
           key={`${selected.strategy_id}-${version}`}
           bot={selected}
           version={version}

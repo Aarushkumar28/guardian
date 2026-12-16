@@ -77,3 +77,24 @@ def test_timeline_is_bounded_isolated_and_reproducible(tmp_path: Path, monkeypat
         assert completed["account"]["equity"] == repeated["account"]["equity"]
         assert client.post(root + "/control", json={"action": "step"}).status_code == 409
         assert client.get("/experience/market").json() == before
+
+
+def test_live_experience_uses_live_ledger_and_exposes_no_replay_controls(tmp_path: Path) -> None:
+    settings = Settings(
+        _env_file=None,
+        GUARDIAN_MARKET_EXPERIENCE=True,
+        GUARDIAN_LIVE_PAPER_ENABLED=True,
+        GUARDIAN_MARKET_DB_PATH=tmp_path / "market.db",
+        GUARDIAN_DB_PATH=tmp_path / "desk.db",
+    )
+    with TestClient(create_app(settings, catalog=Catalog(k=20))) as client:
+        live = client.get("/live/experience/market").raise_for_status().json()
+        replay = client.get("/experience/market").raise_for_status().json()
+        assert live["as_of"] == 0 < replay["as_of"]
+        assert live["source"] == "delta_india_finalized_traded_candles"
+        assert live["account"]["positions"] == []
+        guardian = client.get("/live/experience/guardian").raise_for_status().json()
+        assert guardian["account"] == live["account"]
+        assert guardian["market_as_of"] is None
+        assert client.post("/live/experience/control", json={"action": "pause"}).status_code == 404
+        assert client.post("/live/experience/reduction/approve", json={}).status_code == 404

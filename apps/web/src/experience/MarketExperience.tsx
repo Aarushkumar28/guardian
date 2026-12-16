@@ -1,28 +1,18 @@
 import { DecisionExplorer } from "./DecisionExplorer";
 import { DeltaDemoStatus } from "./ConnectedDemo";
-import {
-  HistoricalMarketLibrary,
-  LiveMarketPanel,
-  LiveSourceStatus,
-  LiveValuation,
-} from "./MarketProviders";
+import { HistoricalMarketLibrary, LiveSourceStatus } from "./MarketProviders";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Marketplace } from "../screens/Marketplace";
 import { TradingBot } from "../screens/TradingBot";
-import { MyStrategies, PaperPortfolio } from "../screens/HistoricalPaper";
 import { Intelligence } from "../screens/Intelligence";
-import type { CompareSeed } from "../api/intelligence";
-import { PaperRiskPanel } from "../screens/PaperTrade";
 import { api, liveMarketSelected, request } from "../api/client";
 import { paperApi } from "../api/paper";
 import { SettingsScreen } from "../screens/Settings";
 import { PaperTrade } from "../screens/PaperTrade";
 import { ActionError, Confirm, Panel } from "../components/DeskUI";
 import { MarketCanvas } from "./MarketCanvas";
-import { BotStudio, StrategyShelf } from "./Strategies";
 import { StrategyBook } from "./Book";
-import { GuardianNetwork } from "./GuardianNetwork";
 import { GuardianBook } from "./GuardianBook";
 import { cash, experience, useFrame, type Page } from "./api";
 import { MarketTimeline, openMarketClock } from "./MarketTimeline";
@@ -42,31 +32,7 @@ function Transport({
   page: Page;
 }) {
   const q = useQueryClient();
-  const market = useFrame(
-    ({
-      state,
-      as_of,
-      observed,
-      speed,
-      start,
-      end,
-      fills,
-      signals,
-      risk_events,
-      risk_checkpoints,
-    }) => ({
-      start,
-      end,
-      risk_events,
-      risk_checkpoints,
-      fills,
-      signals,
-      state,
-      as_of,
-      observed,
-      speed,
-    }),
-  );
+  const market = useFrame();
   const controls = useMutation({
     mutationFn: ({
       action,
@@ -87,47 +53,40 @@ function Transport({
     onSuccess: () => q.invalidateQueries({ queryKey: ["experience", "frame"] }),
   });
   const rewind = useMutation({
-    mutationFn: (at?: number) =>
+    mutationFn: ({ at }: { at?: number; review?: boolean }) =>
       request<{ key: string }>(
         `/timeline/runs/${encodeURIComponent(rehearsal ?? "")}/rewind${at ? `?at=${at}` : ""}`,
         {},
       ),
-    onSuccess: ({ key }) => openMarketClock(page, key),
+    onSuccess: ({ key }, { review }) =>
+      openMarketClock(review ? "Guardian" : page, key, review),
   });
   const f = market.data;
   return (
-    <div className="transport">
+    <div className="transport timeline-transport">
       <span className="source-tag">
         <i />
-        {!f
-          ? "Connecting…"
-          : f.observed
+        {f
+          ? f.observed
             ? "REPLAY · Recorded candles"
-            : "Synthetic candles"}
+            : "REPLAY · Synthetic"
+          : "Connecting…"}
       </span>
-      {f?.start !== undefined && f.end !== undefined && (
-        <span>
-          {new Date(f.start * 1000).toISOString()} –{" "}
-          {new Date(f.end * 1000).toISOString()}
-        </span>
-      )}
-      {f?.state === "completed" && (
-        <span role="status">
-          Rehearsal complete · {f.fills ?? 0} simulated fills
-          {f.signals === 0
-            ? " · No strategy signals in this window. Try another period."
-            : ""}
-        </span>
-      )}
       {f && (
         <>
-          <time>
-            {new Date(f.as_of * 1000)
-              .toISOString()
-              .slice(0, 16)
-              .replace("T", " ")}{" "}
-            UTC · simulation clock
-          </time>
+          <time>{marketTime(f.as_of)}</time>
+          {f.start !== undefined && f.end !== undefined && (
+            <label className="timeline-progress">
+              <span>
+                {marketTime(f.start)} – {marketTime(f.end)}
+              </span>
+              <progress
+                aria-label="Replay progress"
+                max={f.end - f.start}
+                value={f.as_of - f.start}
+              />
+            </label>
+          )}
           <button
             disabled={controls.isPending || f.state === "completed"}
             onClick={() =>
@@ -136,11 +95,11 @@ function Transport({
               })
             }
           >
-            {f.state === "playing" ? "Ⅱ Pause" : "▶ Resume"}
+            {f.state === "playing" ? "Pause" : "Play"}
           </button>
           <select
             aria-label="Playback speed"
-            value={f.speed > 10 ? 10 : f.speed}
+            value={f.speed}
             disabled={controls.isPending || f.state === "completed"}
             onChange={(e) =>
               controls.mutate({
@@ -154,9 +113,15 @@ function Transport({
                 {n}×
               </option>
             ))}
+            {f.speed > 10 && (
+              <option value={f.speed} disabled>
+                Fast
+              </option>
+            )}
           </select>
           {rehearsal && (
-            <>
+            <details className="timeline-tools">
+              <summary>Replay controls</summary>
               <button
                 disabled={controls.isPending || f.state !== "paused"}
                 onClick={() => controls.mutate({ action: "step" })}
@@ -169,52 +134,116 @@ function Transport({
               >
                 Fast-forward
               </button>
-            </>
+              <button
+                disabled={rewind.isPending}
+                onClick={() => rewind.mutate({})}
+              >
+                Rewind to start
+              </button>
+            </details>
           )}
         </>
       )}
-      {rehearsal && f && (
-        <>
-          <button
-            disabled={rewind.isPending}
-            onClick={() => rewind.mutate(undefined)}
-          >
-            Rewind to start
-          </button>
-          {!!f.risk_checkpoints?.length && (
-            <details>
-              <summary>Highest sampled expected shortfall</summary>
-              {f.risk_checkpoints.map(({ ts, es95, level }) => (
-                <button
-                  disabled={rewind.isPending}
-                  key={ts}
-                  onClick={() => rewind.mutate(ts)}
-                >
-                  {new Date(ts * 1000).toISOString()} · {cash(es95)} · {level}
-                </button>
-              ))}
-            </details>
+      {f?.state === "completed" && (
+        <details className="timeline-summary" open>
+          <summary>
+            Rehearsal complete · {f.signals ?? 0} signals · {f.fills ?? 0}{" "}
+            simulated fills
+          </summary>
+          <p>
+            Closing equity {cash(f.account.equity)} · Total P&amp;L{" "}
+            {cash(f.account.equity - f.account.initial_capital)} · Realized
+            before fees {cash(f.account.realized_pnl)}
+          </p>
+          {f.signals === 0 && (
+            <p>No strategy signals in this window. Try another range.</p>
           )}
-          {!!f.risk_events?.length && (
-            <details>
-              <summary>Largest candle-level equity losses</summary>
-              {f.risk_events.map(({ ts, loss }) => (
-                <button
-                  disabled={rewind.isPending}
-                  key={ts}
-                  onClick={() => rewind.mutate(ts)}
-                >
-                  {new Date(ts * 1000).toISOString()} · {cash(loss)}
-                </button>
-              ))}
-            </details>
-          )}
-        </>
+          <div className="timeline-event-groups">
+            <EventList
+              title="Shared directional exposure"
+              entries={f.overlap_events?.map(
+                ({ ts, instrument, strategies, gross }) => ({
+                  ts,
+                  label: `${instrument} · ${strategies} strategies · ${cash(gross)} gross`,
+                }),
+              )}
+              inspect={(ts) => rewind.mutate({ at: ts })}
+              review={(ts) => rewind.mutate({ at: ts, review: true })}
+              busy={rewind.isPending}
+            />
+            <EventList
+              title="Candle-level equity losses"
+              entries={f.risk_events?.map(({ ts, loss }) => ({
+                ts,
+                label: cash(loss),
+              }))}
+              inspect={(ts) => rewind.mutate({ at: ts })}
+              review={(ts) => rewind.mutate({ at: ts, review: true })}
+              busy={rewind.isPending}
+            />
+            <EventList
+              title="Modeled risk checkpoints"
+              entries={f.risk_checkpoints?.map(({ ts, es95, level }) => ({
+                ts,
+                label: `${cash(es95)} expected shortfall · ${level}`,
+              }))}
+              inspect={(ts) => rewind.mutate({ at: ts })}
+              review={(ts) => rewind.mutate({ at: ts, review: true })}
+              busy={rewind.isPending}
+            />
+          </div>
+        </details>
       )}
       <ActionError error={controls.error ?? rewind.error ?? market.error} />
     </div>
   );
 }
+function marketTime(ts: number) {
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "UTC",
+    timeZoneName: "short",
+  }).format(ts * 1000);
+}
+
+function EventList({
+  title,
+  entries,
+  inspect,
+  review,
+  busy,
+}: {
+  title: string;
+  entries?: { ts: number; label: string }[];
+  inspect: (ts: number) => void;
+  review: (ts: number) => void;
+  busy: boolean;
+}) {
+  return (
+    <details>
+      <summary>{title}</summary>
+      {entries?.length ? (
+        entries.map(({ ts, label }) => (
+          <div key={ts + label}>
+            <button disabled={busy} onClick={() => inspect(ts)}>
+              {marketTime(ts)} · {label}
+            </button>
+            <button disabled={busy} onClick={() => review(ts)}>
+              Review reductions
+            </button>
+          </div>
+        ))
+      ) : (
+        <p>No events recorded.</p>
+      )}
+    </details>
+  );
+}
+
 export function MarketExperience() {
   const live = liveMarketSelected();
   const rehearsal = new URLSearchParams(location.search).get("rehearsal");
@@ -223,7 +252,7 @@ export function MarketExperience() {
   const [explore, setExplore] = useState(false);
   const lab =
     new URLSearchParams(window.location.search).get("market") === "synthetic";
-  const [compare, setCompare] = useState<CompareSeed>();
+  const [compare, setCompare] = useState<string>();
   const [marketView, setMarketView] = useState<"replay" | "library">(() =>
     new URLSearchParams(location.search).get("view") === "library"
       ? "library"
@@ -261,7 +290,12 @@ export function MarketExperience() {
   const destinations =
     lab || connected ? pages.filter((p) => p === "Markets") : pages;
   function go(p: Page) {
+    const url = new URL(location.href);
+    url.searchParams.set("workspace", p);
+    url.searchParams.delete("review");
+    history.replaceState(null, "", url);
     setPage(p);
+    setCompare(undefined);
     setExplore(false);
     showSettings(false);
     showManual(false);
@@ -352,7 +386,7 @@ export function MarketExperience() {
         </button>
       </header>
       <main id="market-main">
-        <div className="market-utility">
+        <div className="market-utility market-context-bar">
           {live ? (
             <LiveSourceStatus />
           ) : lab ? (
@@ -362,8 +396,17 @@ export function MarketExperience() {
           ) : (
             <Transport rehearsal={rehearsal} page={page} />
           )}
-          {!live &&
-            !lab &&
+          {!live && !lab && !connected && (
+            <button onClick={() => void returnToLive()}>Return to Live</button>
+          )}
+          {live && !settings && !manual && <PortfolioRehearsal page={page} />}
+          {live && page === "Markets" && !settings && !manual && (
+            <MarketTimeline page={page} portfolio={false} />
+          )}
+        </div>
+        <div className="workspace-tools">
+          {" "}
+          {!lab &&
             !connected &&
             !settings &&
             !manual &&
@@ -386,19 +429,9 @@ export function MarketExperience() {
                 aria-pressed={explore}
                 onClick={() => setExplore(!explore)}
               >
-                Decision Explorer
+                Manual counterfactual
               </button>
             )}
-          {!live && !lab && !connected && (
-            <button onClick={() => void returnToLive()}>Return to Live</button>
-          )}
-          {live && page === "Markets" && !settings && !manual && (
-            <MarketTimeline page={page} portfolio={false} />
-          )}
-          {live &&
-            (page === "My strategies" || page === "Guardian") &&
-            !settings &&
-            !manual && <PortfolioRehearsal page={page} />}
         </div>
         <ActionError error={error} />
         {settings ? (
@@ -485,82 +518,47 @@ export function MarketExperience() {
               openStrategies={() => go("My strategies")}
             />
           </>
-        ) : live ? (
-          page === "Markets" ? (
-            <LiveMarketPanel
-              trade={manualTrade}
-              marketplace={() => go("Marketplace")}
-              bot={() => go("Build a bot")}
-              strategies={() => go("My strategies")}
-            />
-          ) : page === "Marketplace" ? (
-            <Marketplace
-              onCompare={(id) => {
-                setCompare({ mode: "backtest", id });
-                go("Guardian");
-              }}
-            />
-          ) : page === "Build a bot" ? (
-            <TradingBot
-              onCompare={(id) => {
-                setCompare({ mode: "backtest", id });
-                go("Guardian");
-              }}
-            />
-          ) : page === "My strategies" ? (
-            <>
-              <LiveValuation />
-              <PaperPortfolio />
-              <MyStrategies
-                liveOnly
-                onCompare={(id, otherId) => {
-                  setCompare({ mode: "live", id, otherId });
-                  go("Guardian");
-                }}
-              />
-            </>
-          ) : (
-            <>
-              <h1>Guardian</h1>
-              <PaperRiskPanel />
-              <LiveRelationships />
-              <details open={compare ? true : undefined}>
-                <summary>Strategy intelligence</summary>
-                <Intelligence seed={compare ?? { mode: "live", id: "" }} />
-              </details>
-              <details>
-                <summary>Portfolio marks</summary>
-                <LiveValuation />
-              </details>
-            </>
-          )
         ) : page === "Markets" ? (
-          <>
-            {marketView === "library" ? (
-              <HistoricalMarketLibrary />
-            ) : (
-              <MarketCanvas go={go} trade={manualTrade} />
-            )}
-          </>
-        ) : page === "Marketplace" && rehearsal ? (
-          <Marketplace onCompare={() => go("Guardian")} />
-        ) : page === "Build a bot" && rehearsal ? (
-          <TradingBot onCompare={() => go("Guardian")} />
+          marketView === "library" ? (
+            <HistoricalMarketLibrary />
+          ) : (
+            <MarketCanvas go={go} trade={manualTrade} />
+          )
         ) : page === "Marketplace" ? (
-          <StrategyShelf done={() => go("My strategies")} locked={locked} />
+          <Marketplace
+            onContinue={() => go("My strategies")}
+            onCompare={(id) => {
+              go("Guardian");
+              setCompare(id);
+            }}
+          />
         ) : page === "Build a bot" ? (
-          <BotStudio done={() => go("My strategies")} locked={locked} />
+          <TradingBot
+            onContinue={() => go("My strategies")}
+            onCompare={(id) => {
+              go("Guardian");
+              setCompare(id);
+            }}
+          />
         ) : page === "My strategies" ? (
-          <StrategyBook />
+          <StrategyBook
+            analyze={() => go("Guardian")}
+            rehearse={live ? <PortfolioRehearsal page={page} /> : undefined}
+          />
         ) : (
-          <GuardianBook locked={locked} />
+          <GuardianBook
+            locked={locked}
+            live={live}
+            comparison={
+              compare && (
+                <Intelligence seed={{ mode: "backtest", id: compare }} />
+              )
+            }
+          />
         )}
       </main>
       <footer>
         <span>Guardian · Paper trading · Not financial advice.</span>
-        {!lab && !connected && (
-          <button onClick={() => void manualTrade()}>Manual paper trade</button>
-        )}
         <a href="/chart-license.txt">Chart license</a>
       </footer>
     </div>
@@ -578,41 +576,4 @@ function PortfolioRehearsal({ page }: { page: Page }) {
   ) ? (
     <MarketTimeline page={page} portfolio />
   ) : null;
-}
-
-function LiveRelationships() {
-  const account = useQuery({
-    queryKey: ["timeline", "live-relationships"],
-    queryFn: async ({ signal }) => {
-      const [risk, subscriptions] = await Promise.all([
-        paperApi.risk(signal),
-        paperApi.subscriptions(signal),
-      ]);
-      return {
-        ...risk,
-        instances: subscriptions.items,
-        names: Object.fromEntries(
-          subscriptions.items.map((item) => [
-            item.strategy_instance_id,
-            item.name,
-          ]),
-        ),
-        down_shocks: {},
-        curve: [],
-        events: [],
-      };
-    },
-    refetchInterval: 5000,
-  });
-  return (
-    account.data && (
-      <details>
-        <summary>Portfolio relationships and exposure</summary>
-        <p>
-          Historical returns are calculated separately from current positions.
-        </p>
-        <GuardianNetwork book={account.data} />
-      </details>
-    )
-  );
 }

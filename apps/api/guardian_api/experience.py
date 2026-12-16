@@ -5,6 +5,7 @@ from __future__ import annotations
 import gzip
 import json
 import sqlite3
+from collections.abc import Callable
 from dataclasses import asdict, replace
 from datetime import UTC, datetime
 from functools import lru_cache
@@ -172,6 +173,76 @@ class Recording:
         return {k: replace(bars[offset], ts=ts) for k, bars in self.bars.items()}
 
 
+def paper_activity(db: sqlite3.Connection, key: str) -> list[dict[str, Any]]:
+    return [
+        dict(r)
+        for r in db.execute(
+            """
+        SELECT * FROM (
+            SELECT json_extract(d.body,'$.name') name,
+            json_extract(d.body,'$.instrument') symbol,
+            json_extract(f.body,'$.side') side,json_extract(f.body,'$.price') price,
+            json_extract(f.body,'$.ts') ts, f.instance_id || ':' || f.order_id id
+            FROM paper_fills f JOIN paper_instances i ON i.id=f.instance_id
+            JOIN paper_subscriptions s ON s.id=i.subscription_id
+            JOIN paper_definitions d ON d.id=s.strategy_id AND d.version=s.version
+            WHERE i.session_id=?
+            UNION ALL SELECT 'Manual paper trade', json_extract(body,'$.symbol'),
+            json_extract(body,'$.side'),json_extract(body,'$.fill_price'),json_extract(body,'$.ts'),
+            request_id FROM paper_manual_fills WHERE session_id=?
+        ) ORDER BY ts DESC,id DESC LIMIT 6""",
+            (key, key),
+        )
+    ]
+
+
+def live_workspace_frame(
+    live: PaperDesk, snapshot: dict[str, Any], quotes: dict[str, Any]
+) -> dict[str, Any]:
+    """Adapt the live feed to the same market and portfolio views as replay."""
+    with live.store.open() as db:
+        row = current_session(db)
+        account = account_view(db)
+        strategies = [instance_view(r) for r in instance_rows(db)]
+        activity = paper_activity(db, row["id"]) if row else []
+    assets = {}
+    last_update = snapshot["as_of"] or 0
+    for symbol, bars in snapshot["bars"].items():
+        hourly: list[dict[str, Any]] = []
+        for bar in bars:
+            hour = bar["time"] // HOUR * HOUR
+            if not hourly or hourly[-1]["time"] != hour:
+                hourly.append({**bar, "time": hour})
+            else:
+                prev = hourly[-1]
+                prev.update(
+                    high=max(prev["high"], bar["high"]),
+                    low=min(prev["low"], bar["low"]),
+                    close=bar["close"],
+                )
+        tick = quotes.get(symbol, {}).get("last_trade")
+        price = tick["value"] if tick else snapshot["prices"].get(symbol)
+        if tick:
+            last_update = max(last_update, tick["timestamp_us"] // 1_000_000)
+        history = [bar["close"] for bar in bars[-36:]]
+        if price is not None:
+            history.append(price)
+        assets[symbol] = dict(price=price, candles=hourly, spark=history, change=None)
+    return dict(
+        simulated=True,
+        state=snapshot["state"],
+        as_of=last_update,
+        source=snapshot["source"],
+        observed=True,
+        speed=1,
+        assets=assets,
+        account=account,
+        instances=strategies,
+        stopped=[],
+        activity=activity,
+    )
+
+
 class ExperienceDesk(PaperDesk):
     bounded_replay = False
 
@@ -264,26 +335,7 @@ class ExperienceDesk(PaperDesk):
                 for r in session_rows
                 if r["released"] and r["session_id"] == row["id"]
             ]
-            activity = [
-                dict(r)
-                for r in db.execute(
-                    """
-                SELECT * FROM (
-                    SELECT json_extract(d.body,'$.name') name,
-                    json_extract(d.body,'$.instrument') symbol,
-                    json_extract(f.body,'$.side') side,json_extract(f.body,'$.price') price,
-                    json_extract(f.body,'$.ts') ts, f.instance_id || ':' || f.order_id id
-                    FROM paper_fills f JOIN paper_instances i ON i.id=f.instance_id
-                    JOIN paper_subscriptions s ON s.id=i.subscription_id
-                    JOIN paper_definitions d ON d.id=s.strategy_id AND d.version=s.version
-                    WHERE i.session_id=?
-                    UNION ALL SELECT 'Manual paper trade', json_extract(body,'$.symbol'),
-                    json_extract(body,'$.side'),json_extract(body,'$.fill_price'),json_extract(body,'$.ts'),
-                    request_id FROM paper_manual_fills WHERE session_id=?
-                ) ORDER BY ts DESC,id DESC LIMIT 6""",
-                    (row["id"], row["id"]),
-                )
-            ]
+            activity = paper_activity(db, row["id"])
         assets: dict[str, Any] = {k: {"candles": [], "spark": []} for k in self.tape.bars}
         for ts in range((cursor - DAY) // HOUR * HOUR, cursor, STEP):
             for symbol, bar in self.tape.at(ts).items():
@@ -670,10 +722,19 @@ def compare_regimes(tape: Recording, left: str, right: str, capital: float) -> l
     return rows
 
 
-def experience_router(paper: ExperienceDesk, *, live: PaperDesk | None = None) -> APIRouter:
+def experience_router(
+    paper: ExperienceDesk,
+    *,
+    live: PaperDesk | None = None,
+    live_frame: Callable[[], dict[str, Any]] | None = None,
+) -> APIRouter:
     router = APIRouter(prefix="/experience")
 
     synthetic = Recording(synthetic=True)
+    ledger = live if live_frame is not None and live is not None else paper
+
+    def read_snapshot(db: sqlite3.Connection) -> PaperBook:
+        return read_book(db, int(datetime.now(UTC).timestamp()) if live_frame else 0)
 
     def lab_tape(environment: str) -> Recording:
         return synthetic if environment == "synthetic" else paper.tape
@@ -745,7 +806,7 @@ def experience_router(paper: ExperienceDesk, *, live: PaperDesk | None = None) -
             "equity_difference": on["frames"][-1]["equity"] - off["frames"][-1]["equity"],
             "cost_difference": on["costs"] - off["costs"],
         }
-        with paper.store.open(write=True) as db:
+        with ledger.store.open(write=True) as db:
             db.execute(
                 "INSERT OR IGNORE INTO scenario_experiments VALUES (?,?)",
                 (receipt_id, dump(receipt)),
@@ -775,7 +836,7 @@ def experience_router(paper: ExperienceDesk, *, live: PaperDesk | None = None) -
                 )
         return {"simulated": True, "rows": rows}
 
-    router.get("/market")(paper.frame)
+    router.get("/market")(live_frame or paper.frame)
 
     @router.post("/control")
     def control(body: Control) -> dict[str, Any] | None:
@@ -786,7 +847,7 @@ def experience_router(paper: ExperienceDesk, *, live: PaperDesk | None = None) -
     @router.post("/reset")
     def reset(request: Request) -> dict[str, Any]:
         """Start a fresh simulated paper book while retaining strategy definitions and receipts."""
-        with request.app.state.desk.lock, paper.store.open(write=True) as db:
+        with request.app.state.desk.lock, ledger.store.open(write=True) as db:
             row = current_session(db)
             assert row is not None
             if row["execution_mode"] != MODE or row["start"] != paper.tape.opening - STEP:
@@ -880,7 +941,7 @@ def experience_router(paper: ExperienceDesk, *, live: PaperDesk | None = None) -
         days: int = Query(7, ge=1, le=7),
         live_portfolio: bool = False,
     ) -> dict[str, Any]:
-        live_portfolio = live_portfolio and live is not None
+        live_portfolio = (live_portfolio or live_frame is not None) and live is not None
         source = live if live_portfolio and live is not None else paper
         samples = {}
         with source.store.open() as db:
@@ -955,8 +1016,8 @@ def experience_router(paper: ExperienceDesk, *, live: PaperDesk | None = None) -
 
     @router.get("/analytics")
     def analytics() -> dict[str, Any]:
-        with paper.store.open() as db:
-            book = read_book(db, 0)
+        with ledger.store.open() as db:
+            book = read_snapshot(db)
             if book.market is None:
                 return {"distribution": [], "count": 0}
             risk = assess(book, book.positions)
@@ -980,7 +1041,7 @@ def experience_router(paper: ExperienceDesk, *, live: PaperDesk | None = None) -
 
     @router.get("/research")
     def research() -> dict[str, Any]:
-        with paper.store.open() as db:
+        with ledger.store.open() as db:
             rows = [dict(r) for r in instance_rows(db) if not r["released"]]
         items = []
         for row in rows:
@@ -1010,10 +1071,9 @@ def experience_router(paper: ExperienceDesk, *, live: PaperDesk | None = None) -
 
     @router.get("/guardian")
     def guardian(full_history: bool = False) -> dict[str, Any]:
-        with paper.store.open() as db:
-            book = read_book(db, 0)
-            assert book.session is not None
-            key = book.session["id"]
+        with ledger.store.open() as db:
+            book = read_snapshot(db)
+            key = book.session["id"] if book.session else None
             strategies = [
                 instance_view(r)
                 for r in instance_rows(db)
@@ -1098,7 +1158,7 @@ def experience_router(paper: ExperienceDesk, *, live: PaperDesk | None = None) -
     def historical_stress(day: int = Query(ge=0)) -> dict[str, Any]:
         if day % DAY or day < paper.tape.start or day + DAY > paper.tape.end:
             raise DeskError(422, "invalid_recorded_day")
-        with paper.store.open() as db:
+        with ledger.store.open() as db:
             rows = [
                 r
                 for r in instance_rows(db)
@@ -1140,8 +1200,8 @@ def experience_router(paper: ExperienceDesk, *, live: PaperDesk | None = None) -
         target: str | None = None,
         second_move: float | None = Query(None, ge=-1, le=1),
     ) -> dict[str, Any]:
-        with paper.store.open() as db:
-            book = read_book(db, 0)
+        with ledger.store.open() as db:
+            book = read_snapshot(db)
             positions = [
                 (p["strategy_instance_id"], p["instrument"], p["notional"])
                 for p in book.account["positions"]
@@ -1198,9 +1258,9 @@ def experience_router(paper: ExperienceDesk, *, live: PaperDesk | None = None) -
     @router.post("/fit")
     def fit_candidate(body: CandidateFit) -> dict[str, Any]:
         values = {**body.config, "initial_capital": body.capital}
-        with paper.store.open() as db:
+        with ledger.store.open() as db:
             rule, config = saved_rule(db, body.strategy_id, body.version, values)
-            book = read_book(db, 0)
+            book = read_snapshot(db)
             active = [
                 r
                 for r in instance_rows(db)
@@ -1254,7 +1314,7 @@ def experience_router(paper: ExperienceDesk, *, live: PaperDesk | None = None) -
                 raise DeskError(409, "paper_session_required")
 
             def verify(db: sqlite3.Connection, rule: StrategyRule, config: ExecutionConfig) -> None:
-                book = read_book(db, 0)
+                book = read_snapshot(db)
                 if book.revision != body.snapshot_id or book.unavailable:
                     raise DeskError(409, "snapshot_changed")
                 fit = marketplace_fit(
@@ -1307,11 +1367,17 @@ def experience_router(paper: ExperienceDesk, *, live: PaperDesk | None = None) -
                     key=lambda q: (q["largest_asset_after"], q["after"], q["estimated_cost"]),
                 )
             return {**best, "target": target}
+        group = (
+            target.removeprefix("group:").split(",")
+            if target and target.startswith("group:")
+            else []
+        )
         suggestion = proposal(
             book,
             trigger=True,
             indicative=True,
-            target=target,
+            target=target if not group else None,
+            eligible_ids=set(group) if group else None,
             fraction=percent / 100 if percent is not None else (1 if kind == "close" else 0.5),
         )
         if suggestion and suggestion["after"] < suggestion["before"]:
@@ -1362,8 +1428,8 @@ def experience_router(paper: ExperienceDesk, *, live: PaperDesk | None = None) -
 
     @router.get("/reduction/options")
     def options() -> dict[str, Any]:
-        with paper.store.open() as db:
-            book = read_book(db, 0)
+        with ledger.store.open() as db:
+            book = read_snapshot(db)
             kinds: tuple[ReductionKind, ...] = ("trim", "close")
             return {
                 "simulated": True,
@@ -1378,9 +1444,14 @@ def experience_router(paper: ExperienceDesk, *, live: PaperDesk | None = None) -
         percent: int = Query(ge=1, le=100),
         target: str | None = None,
     ) -> dict[str, Any]:
-        with paper.store.open() as db:
-            book = read_book(db, 0)
-            if revision != book.revision or not book.session or book.session["status"] != "paused":
+        with ledger.store.open() as db:
+            book = read_snapshot(db)
+            if (
+                revision != book.revision
+                or not book.session
+                or (live_frame is None and book.session["status"] != "paused")
+                or (live_frame is not None and book.unavailable is not None)
+            ):
                 raise DeskError(409, "snapshot_changed")
             return {
                 "simulated": True,
@@ -1394,19 +1465,19 @@ def experience_router(paper: ExperienceDesk, *, live: PaperDesk | None = None) -
         percent: int | None = Query(None, ge=1, le=100),
         target: str | None = None,
     ) -> dict[str, Any]:
-        with request.app.state.desk.lock, paper.store.open(write=True) as db:
+        with request.app.state.desk.lock, ledger.store.open(write=True) as db:
             row = current_session(db)
             assert row is not None
             if paper.bounded_replay and row["status"] == "completed":
                 raise DeskError(409, "rehearsal_completed")
             db.execute("UPDATE paper_sessions SET status='paused' WHERE id=?", (row["id"],))
-            suggestion = estimate_cut(db, read_book(db, 0), kind, percent, target)
+            suggestion = estimate_cut(db, read_snapshot(db), kind, percent, target)
             return {"simulated": True, "suggestion": suggestion}
 
     @router.post("/reduction/approve")
     def approve(body: Reduction, request: Request) -> dict[str, Any]:
         desk = request.app.state.desk
-        with desk.lock, paper.store.open(write=True) as db:
+        with desk.lock, ledger.store.open(write=True) as db:
             prior = db.execute(
                 "SELECT body FROM experience_decisions WHERE id=?", (body.snapshot_id,)
             ).fetchone()
@@ -1421,7 +1492,7 @@ def experience_router(paper: ExperienceDesk, *, live: PaperDesk | None = None) -
                 return receipt
             if desk.settings["kill_switch"]:
                 raise DeskError(409, "kill_switch")
-            book = read_book(db, 0)
+            book = read_snapshot(db)
             if (
                 book.revision != body.snapshot_id
                 or not book.session
@@ -1441,7 +1512,7 @@ def experience_router(paper: ExperienceDesk, *, live: PaperDesk | None = None) -
             ]
             if not all(fills):
                 raise DeskError(409, "paper_reduction_not_filled")
-            settled = read_book(db, 0)
+            settled = read_snapshot(db)
             events = [
                 dict(json.loads(f[0]), strategy=order[0])
                 for order, f in zip(orders, fills, strict=True)
@@ -1468,7 +1539,9 @@ def experience_router(paper: ExperienceDesk, *, live: PaperDesk | None = None) -
 
     @router.get("/reduction/audit")
     def audit() -> dict[str, Any]:
-        with paper.store.open() as db:
+        with ledger.store.open() as db:
+            if live_frame is not None:
+                return {"simulated": True, "items": []}
             return {
                 "simulated": True,
                 "items": [
@@ -1479,4 +1552,21 @@ def experience_router(paper: ExperienceDesk, *, live: PaperDesk | None = None) -
                 ],
             }
 
+    if live_frame is not None:
+        allowed = {
+            "/experience/market",
+            "/experience/guardian",
+            "/experience/relationships",
+            "/experience/analytics",
+            "/experience/research",
+            "/experience/shock",
+            "/experience/shock-presets",
+            "/experience/historical-stress",
+            "/experience/reduction/options",
+            "/experience/reduction/quote",
+            "/experience/reduction/audit",
+        }
+        router.routes[:] = [
+            route for route in router.routes if getattr(route, "path", None) in allowed
+        ]
     return router

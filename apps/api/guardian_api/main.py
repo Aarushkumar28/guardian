@@ -20,7 +20,12 @@ from guardian_api.db import create_engine_for, init_db
 from guardian_api.decision_explorer import decision_explorer_router
 from guardian_api.delta_demo import delta_demo_router
 from guardian_api.desk import Desk, DeskError
-from guardian_api.experience import ExperienceDesk, Recording, experience_router
+from guardian_api.experience import (
+    ExperienceDesk,
+    Recording,
+    experience_router,
+    live_workspace_frame,
+)
 from guardian_api.historical_paper import PaperDesk
 from guardian_api.intelligence import intelligence_router
 from guardian_api.live_paper import LiveFeed, live_paper_router
@@ -239,6 +244,19 @@ def create_app(settings: Settings | None = None, *, catalog: Catalog | None = No
         application.include_router(connected_order_router(resolved, paper))
     application.include_router(decision_explorer_router(paper))
     if live_paper is not paper:
+        if experience is not None:
+            application.include_router(
+                experience_router(
+                    experience,
+                    live=live_paper,
+                    live_frame=lambda: live_workspace_frame(
+                        live_paper,
+                        live_feed.market_snapshot(),
+                        live_feed.quotes.snapshot(live_feed.clock()),
+                    ),
+                ),
+                prefix="/live",
+            )
         application.include_router(
             marketplace_router(
                 resolved.market_db_path, live_paper.subscribed_ids, live_paper.owns_custom

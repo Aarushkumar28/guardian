@@ -21,13 +21,15 @@ export type TimelineRange = {
   fast: boolean;
 };
 
-export function openMarketClock(page: Page, key?: string) {
+export function openMarketClock(page: Page, key?: string, review = false) {
   const url = new URL(location.href);
   url.searchParams.set("market", key ? "replay" : "live");
   if (key) url.searchParams.set("rehearsal", key);
   else url.searchParams.delete("rehearsal");
   url.searchParams.set("workspace", page);
   url.searchParams.delete("view");
+  if (review) url.searchParams.set("review", "reductions");
+  else url.searchParams.delete("review");
   location.assign(url);
 }
 

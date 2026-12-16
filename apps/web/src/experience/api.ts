@@ -13,8 +13,8 @@ export type Bar = {
   close: number;
 };
 export type Asset = {
-  price: number;
-  change: number;
+  price: number | null;
+  change: number | null;
   candles: Bar[];
   spark: number[];
 };
@@ -25,6 +25,12 @@ export type Frame = {
   fills?: number;
   signals?: number;
   risk_checkpoints?: { ts: number; es95: number; level: string }[];
+  overlap_events?: {
+    ts: number;
+    instrument: string;
+    strategies: number;
+    gross: number;
+  }[];
   risk_events?: { ts: number; loss: number }[];
   state: string;
   speed: number;
@@ -226,11 +232,15 @@ export const experience = {
     ),
   audit: () => request<{ items: Receipt[] }>("/experience/reduction/audit"),
 };
-export function useFrame<T = Frame>(select?: (frame: Frame) => T) {
+export function useFrame<T = Frame>(
+  select?: (frame: Frame) => T,
+  enabled = true,
+) {
   return useQuery({
     queryKey: ["experience", "frame"],
     queryFn: ({ signal }) => experience.frame(signal),
     select,
+    enabled,
     refetchInterval: 650,
     staleTime: 350,
   });

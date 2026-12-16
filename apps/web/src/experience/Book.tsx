@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { paperApi } from "../api/paper";
 import { ActionError } from "../components/DeskUI";
-import { MyStrategies, PaperPortfolio } from "../screens/HistoricalPaper";
+import { PaperPortfolio } from "../screens/HistoricalPaper";
 import { cash, useFrame } from "./api";
 
 import { Spark } from "./MarketCanvas";
@@ -22,8 +22,15 @@ function StrategyEquity({ id }: { id: string }) {
   ) : null;
 }
 
-export function StrategyBook() {
-  const frame = useFrame(({ account, instances, stopped }) => ({
+export function StrategyBook({
+  analyze,
+  rehearse,
+}: {
+  analyze: () => void;
+  rehearse?: React.ReactNode;
+}) {
+  const frame = useFrame(({ account, instances, stopped, state }) => ({
+    state,
     stopped,
     account,
     instances,
@@ -36,7 +43,7 @@ export function StrategyBook() {
       policy,
     }: {
       id: string;
-      action: "pause" | "resume" | "stop";
+      action: "start" | "pause" | "resume" | "stop";
       policy?: "retain" | "close";
     }) => paperApi.strategyControl(id, action, policy),
     onSuccess: () =>
@@ -56,27 +63,36 @@ export function StrategyBook() {
               <strong>{cash(frame.account.equity)}</strong>
             </div>
             <div>
-              <small>Unrealized P&L</small>
-              <strong>{cash(frame.account.unrealized_pnl)}</strong>
-            </div>
-            <div>
-              <small>Realized P&L</small>
-              <strong>{cash(frame.account.realized_pnl)}</strong>
-            </div>
-            <div>
-              <small>Reserved strategy capital</small>
+              <small>Allocated capital</small>
               <strong>{cash(frame.account.allocated_capital)}</strong>
             </div>
             <div>
               <small>Available capital</small>
               <strong>{cash(frame.account.unallocated)}</strong>
             </div>
+            <div>
+              <small>Total P&amp;L</small>
+              <strong>
+                {cash(frame.account.equity - frame.account.initial_capital)}
+              </strong>
+            </div>
+            <div>
+              <small>Active strategies</small>
+              <strong>{frame.account.active_strategies}</strong>
+            </div>
+          </div>
+          <div className="g-controls">
+            <button onClick={analyze}>Analyze in Guardian</button>
+            {rehearse}
           </div>
           <div className="strategy-shelf portfolio-cards">
-            {frame.instances.map((s) => (
+            {[...frame.instances, ...(frame.stopped ?? [])].map((s) => (
               <article className="listed-strategy" key={s.id}>
                 <small>
-                  {s.instrument} ·{" "}
+                  {s.source_type === "MARKETPLACE"
+                    ? "Marketplace"
+                    : "Custom Bot"}{" "}
+                  · {s.instrument} ·{" "}
                   {s.status === "running"
                     ? s.latest?.contracts
                       ? "Running with open exposure"
@@ -85,7 +101,17 @@ export function StrategyBook() {
                       ? s.last_action === "guardian_reduce"
                         ? "Guardian-reduced · entries paused"
                         : "Entries paused"
-                      : s.status}
+                      : s.status === "stopped"
+                        ? s.last_action === "session_complete"
+                          ? s.latest?.contracts
+                            ? "Rehearsal finished — position retained"
+                            : "Rehearsal finished"
+                          : s.latest?.contracts
+                            ? "Stopped — position retained"
+                            : "Stopped"
+                        : s.status === "subscribed"
+                          ? "Ready to start"
+                          : s.status}
                 </small>
                 <h2>
                   <StrategyMark id={s.strategy_id ?? s.id} />
@@ -103,7 +129,7 @@ export function StrategyBook() {
                     ? cash(s.latest.realized_pnl)
                     : "Awaiting first mark"}
                 </p>
-                {s.latest_signal && (
+                {s.latest_signal ? (
                   <small>
                     Latest signal · {s.latest_signal.side} ·{" "}
                     {new Date(s.latest_signal.ts * 1000)
@@ -111,6 +137,8 @@ export function StrategyBook() {
                       .slice(0, 16)}{" "}
                     UTC
                   </small>
+                ) : (
+                  <small>No signal yet</small>
                 )}
                 {frame.account.positions.some(
                   (p) =>
@@ -132,72 +160,72 @@ export function StrategyBook() {
                     Existing contracts remain exposed while entries are paused.
                   </small>
                 )}
-                {(s.status === "running" || s.status === "paused") && (
+                {s.status === "subscribed" && frame.state !== "completed" && (
                   <button
                     disabled={action.isPending}
-                    onClick={() =>
-                      action.mutate({
-                        id: s.id,
-                        action: s.status === "running" ? "pause" : "resume",
-                      })
-                    }
+                    onClick={() => action.mutate({ id: s.id, action: "start" })}
                   >
-                    {s.status === "running"
-                      ? "Pause entries"
-                      : "Resume entries"}
+                    Start strategy
                   </button>
                 )}
-                {!s.released && s.status !== "stopping" && (
-                  <details>
-                    <summary>Stop strategy…</summary>
-                    <p>
-                      Stop cancels pending entries. Flat strategies release
-                      their capital. Open positions stay exposed until closed.
-                    </p>
-                    {s.status !== "stopped" && (
-                      <button
-                        disabled={action.isPending}
-                        onClick={() =>
-                          action.mutate({
-                            id: s.id,
-                            action: "stop",
-                            policy: "retain",
-                          })
-                        }
-                      >
-                        Stop and retain position
-                      </button>
-                    )}
-                    {!!s.latest?.contracts && (
-                      <button
-                        disabled={action.isPending}
-                        onClick={() =>
-                          action.mutate({
-                            id: s.id,
-                            action: "stop",
-                            policy: "close",
-                          })
-                        }
-                      >
-                        Stop and close at next open
-                      </button>
-                    )}
-                  </details>
-                )}
+                {frame.state !== "completed" &&
+                  (s.status === "running" || s.status === "paused") && (
+                    <button
+                      disabled={action.isPending}
+                      onClick={() =>
+                        action.mutate({
+                          id: s.id,
+                          action: s.status === "running" ? "pause" : "resume",
+                        })
+                      }
+                    >
+                      {s.status === "running"
+                        ? "Pause entries"
+                        : "Resume entries"}
+                    </button>
+                  )}
+                {frame.state !== "completed" &&
+                  !s.released &&
+                  s.status !== "stopping" && (
+                    <details>
+                      <summary>Stop strategy…</summary>
+                      <p>
+                        Stop cancels pending entries. Flat strategies release
+                        their capital. Open positions stay exposed until closed.
+                      </p>
+                      {s.status !== "stopped" && (
+                        <button
+                          disabled={action.isPending}
+                          onClick={() =>
+                            action.mutate({
+                              id: s.id,
+                              action: "stop",
+                              policy: "retain",
+                            })
+                          }
+                        >
+                          Stop and retain position
+                        </button>
+                      )}
+                      {!!s.latest?.contracts && (
+                        <button
+                          disabled={action.isPending}
+                          onClick={() =>
+                            action.mutate({
+                              id: s.id,
+                              action: "stop",
+                              policy: "close",
+                            })
+                          }
+                        >
+                          Stop and close at next open
+                        </button>
+                      )}
+                    </details>
+                  )}
               </article>
             ))}
           </div>
-          {!!frame.stopped?.length && (
-            <section>
-              <h2>Stopped strategies</h2>
-              {frame.stopped.map((s) => (
-                <p key={s.id}>
-                  <StrategyMark id={s.strategy_id ?? s.id} />
-                  {s.name} · Stopped · Capital released
-                </p>
-              ))}
-            </section>
-          )}
           {!frame.instances.length && (
             <p>
               Activate a Marketplace strategy or build a bot to follow it here.
@@ -207,10 +235,9 @@ export function StrategyBook() {
       )}
       <ActionError error={action.error} />
       <details onToggle={(e) => show(e.currentTarget.open)}>
-        <summary>Allocation, lifecycle & trade records</summary>
+        <summary>Financial details</summary>
         {details && (
           <>
-            <MyStrategies liveOnly />
             <PaperPortfolio />
           </>
         )}

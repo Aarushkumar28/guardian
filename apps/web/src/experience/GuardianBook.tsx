@@ -57,7 +57,7 @@ function Overview({
   review,
 }: {
   book: GuardianSnapshot;
-  review: () => void;
+  review: (target: string) => void;
 }) {
   const positions = book.account.positions;
   const byAsset = new Map<string, number>();
@@ -76,6 +76,7 @@ function Overview({
     .filter(([, ps]) => ps.length > 1)
     .map(([label, ps]) => ({
       label,
+      ids: ps.map((p) => p.strategy_instance_id),
       names: ps.map((p) => p.name).join(" and "),
       amount: ps.reduce((v, p) => v + Math.abs(p.notional), 0),
     }))
@@ -90,7 +91,7 @@ function Overview({
     : concentration
       ? `${assetName(concentration[0])} is the largest exposure at ${cash(concentration[1])}, or ${share(concentration[1])}.`
       : book.instances.length
-        ? "Your portfolio is flat. Guardian is monitoring strategy evaluations. An eligible fill will create market exposure."
+        ? "Your portfolio is flat, so current-position modeled risk is zero. Guardian is monitoring for eligible strategy signals."
         : "Activate a paper strategy or place a manual paper trade to start monitoring exposure.";
   const slices = [
     ...book.instances.map((i) => ({
@@ -117,7 +118,13 @@ function Overview({
           </strong>
         )}
         {book.instances.length > 0 && (
-          <button onClick={review}>Explore position reductions →</button>
+          <button
+            onClick={() =>
+              review(collision ? "group:" + collision.ids.join(",") : "")
+            }
+          >
+            Explore position reductions →
+          </button>
         )}
       </div>
       <div className="guardian-bento">
@@ -136,9 +143,7 @@ function Overview({
           >
             <div>
               <small>{gross ? "Gross" : "Flat portfolio"}</small>
-              <strong>
-                <MarkedAmount value={gross} />
-              </strong>
+              <strong>{cash(gross)}</strong>
             </div>
           </div>
           {Array.from(new Set(["BTCUSD", "ETHUSD", ...byAsset.keys()])).map(
@@ -559,6 +564,8 @@ function Mitigation({
   setCut,
   scenarios,
   openAudit,
+  live,
+  initialTarget,
 }: {
   book: GuardianSnapshot;
   locked: boolean;
@@ -566,24 +573,28 @@ function Mitigation({
   setCut: (c: Cut | null | undefined) => void;
   scenarios: () => void;
   openAudit: () => void;
+  live: boolean;
+  initialTarget?: string;
 }) {
   const playback = useFrame((f) => f.state).data;
   const cache = useQueryClient();
   const [percent, setPercent] = useState(cut?.percent ?? 50);
-  const [target, setTarget] = useState(cut?.target ?? "");
+  const [target, setTarget] = useState(initialTarget ?? cut?.target ?? "");
   const [result, setResult] = useState<Receipt>();
-  const [frozen, setFrozen] = useState(!!cut);
+  const [frozen, setFrozen] = useState(!!cut || initialTarget !== undefined);
   const eligible = book.account.positions.filter(
     (p) => p.strategy_id !== "MANUAL" && p.contracts > 0,
   );
   const preview = useQuery({
     queryKey: ["guardian", "studio", book.snapshot_id, percent, target],
     queryFn: () => experience.previewCut(book.snapshot_id, percent, target),
-    enabled: frozen && playback === "paused" && !!eligible.length,
+    enabled: frozen && (live || playback === "paused") && !!eligible.length,
     staleTime: Infinity,
   });
   const freeze = useMutation({
-    mutationFn: () => experience.control("pause"),
+    mutationFn: async () => {
+      if (!live) await experience.control("pause");
+    },
     onSuccess: async () => {
       await cache.invalidateQueries({ queryKey: ["experience", "frame"] });
       setFrozen(true);
@@ -611,6 +622,7 @@ function Mitigation({
   });
   const quote = preview.data?.suggestion ?? (frozen ? undefined : cut);
   const ready =
+    !live &&
     quote &&
     playback === "paused" &&
     book.snapshot_id === quote.snapshot_id &&
@@ -641,6 +653,11 @@ function Mitigation({
                 setCut(undefined);
               }}
             >
+              {initialTarget?.startsWith("group:") && (
+                <option value={initialTarget}>
+                  Reduce the strategies sharing exposure
+                </option>
+              )}
               <option value="">Proportional reduction</option>
               <option value="concentration">
                 Reduce the largest remaining asset exposure
@@ -696,9 +713,36 @@ function Mitigation({
             </small>
           )}
           <p>
-            Reductions round down to whole contract lots. Approval pauses
-            entries for affected strategies.
+            Reductions round down to whole contract lots.{" "}
+            {live
+              ? "Live paper previews are advisory."
+              : "Replay approval pauses entries for the affected strategies."}
           </p>
+          <p>
+            Portfolio mark{" "}
+            {book.market_as_of
+              ? new Date(book.market_as_of * 1000).toLocaleString("en-GB", {
+                  timeZone: "UTC",
+                  timeZoneName: "short",
+                })
+              : "unavailable"}
+          </p>
+          <ul>
+            {eligible
+              .filter((p) =>
+                target.startsWith("group:")
+                  ? target.slice(6).split(",").includes(p.strategy_instance_id)
+                  : !eligible.some(
+                      (item) => item.strategy_instance_id === target,
+                    ) || p.strategy_instance_id === target,
+              )
+              .map((p) => (
+                <li key={p.strategy_instance_id}>
+                  {p.name} · {p.instrument} · {p.contracts} contracts ·{" "}
+                  {cash(p.notional)}
+                </li>
+              ))}
+          </ul>
           {target === "auto" && (
             <small>
               Compares one cut per strategy among the six largest eligible
@@ -717,19 +761,23 @@ function Mitigation({
               disabled={freeze.isPending || approval.isPending}
               onClick={() => freeze.mutate()}
             >
-              {frozen && playback === "paused"
-                ? "Refresh paused snapshot"
-                : "Pause replay & explore reductions"}
+              {live
+                ? "Preview position reductions"
+                : frozen && playback === "paused"
+                  ? "Refresh paused snapshot"
+                  : "Pause replay & explore reductions"}
             </button>
           )}
-          <small>
-            Exploring freezes the simulation clock only. Strategy entries pause
-            after an approved fill.
-          </small>
+          {!live && (
+            <small>
+              Exploring freezes the rehearsal clock. Strategy entries pause
+              after an approved fill.
+            </small>
+          )}
           {frozen && preview.isFetching && (
             <p role="status">Recalculating projection…</p>
           )}
-          {frozen && playback !== "paused" && (
+          {frozen && !live && playback !== "paused" && (
             <p>Replay resumed. Pause it for a new quote.</p>
           )}
           {preview.data?.suggestion === null && frozen && (
@@ -891,12 +939,34 @@ function VerticalComparison({
   );
 }
 
-export function GuardianBook({ locked }: { locked: boolean }) {
+export function GuardianBook({
+  locked,
+  live = false,
+  comparison,
+}: {
+  locked: boolean;
+  live?: boolean;
+  comparison?: React.ReactNode;
+}) {
   const [auditFirst, setAuditFirst] = useState(false);
   const [pro, setPro] = useState(
     () => localStorage.getItem("guardian-view-mode") === "pro",
   );
-  const [view, select] = useState<(typeof views)[number]>("Overview");
+  const directReview =
+    new URLSearchParams(location.search).get("review") === "reductions";
+  const [view, select] = useState<(typeof views)[number]>(
+    comparison
+      ? "Strategy Intelligence"
+      : directReview
+        ? "Interventions"
+        : "Overview",
+  );
+  const [initialTarget, seedTarget] = useState<string>();
+  function review(target: string) {
+    seedTarget(target);
+    select("Interventions");
+    if (!live) void experience.control("pause").catch(() => undefined);
+  }
   const [cut, setCut] = useState<Cut | null>();
   const q = useQuery({
     queryKey: ["guardian", "snapshot"],
@@ -904,6 +974,31 @@ export function GuardianBook({ locked }: { locked: boolean }) {
     refetchInterval: 1300,
   });
   const book = q.data;
+  const eventClock = useFrame(
+    (frame) => ({ state: frame.state, ts: frame.as_of }),
+    directReview,
+  ).data;
+  const readyForEventReview =
+    directReview &&
+    eventClock?.state === "paused" &&
+    book?.market_as_of === eventClock.ts &&
+    book?.account.positions.some((p) => p.contracts > 0);
+  const eventGroup =
+    readyForEventReview && book
+      ? exposureGroups(book.account.positions)
+          .map(([, positions]) => positions)
+          .filter((positions) => positions.length > 1)
+          .sort(
+            (a, b) =>
+              b.reduce((sum, p) => sum + Math.abs(p.notional), 0) -
+              a.reduce((sum, p) => sum + Math.abs(p.notional), 0),
+          )[0]
+      : undefined;
+  const eventTarget = readyForEventReview
+    ? eventGroup
+      ? "group:" + eventGroup.map((p) => p.strategy_instance_id).join(",")
+      : ""
+    : undefined;
   return (
     <div className="guardian-v3">
       <header className="guardian-mast">
@@ -957,9 +1052,12 @@ export function GuardianBook({ locked }: { locked: boolean }) {
               }
             />
           ) : view === "Overview" ? (
-            <Overview book={book} review={() => select("Interventions")} />
+            <Overview book={book} review={review} />
           ) : view === "Strategy Intelligence" ? (
-            <GuardianNetwork book={book} />
+            <>
+              <GuardianNetwork book={book} />
+              {comparison}
+            </>
           ) : view === "Market Scenarios" ? (
             <Stress
               book={book}
@@ -969,6 +1067,9 @@ export function GuardianBook({ locked }: { locked: boolean }) {
             <Mitigation
               book={book}
               locked={locked}
+              live={live}
+              key={readyForEventReview ? "event" : "overview"}
+              initialTarget={initialTarget ?? eventTarget}
               cut={cut}
               setCut={setCut}
               openAudit={() => {

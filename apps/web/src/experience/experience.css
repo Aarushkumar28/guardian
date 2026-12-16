@@ -2006,3 +2006,27 @@ html:has(.experience) {
 .v8-order-limits label {
   margin-top: 0.65rem;
 }
+
+.market-context-bar {
+  gap: .75rem;
+  align-items: flex-start;
+}
+.market-context-bar .timeline-transport {
+  flex: 1 1 50rem;
+  margin: 0;
+  align-items: center;
+}
+.timeline-progress {
+  display: grid;
+  flex: 1 1 12rem;
+  font-size: .75rem;
+  gap: .2rem;
+}
+.timeline-progress progress { width: 100%; accent-color: #008b78; }
+.timeline-summary { flex: 1 0 100%; }
+.timeline-summary p { margin-block: .5rem; }
+.timeline-event-groups { display: flex; flex-wrap: wrap; gap: .75rem; }
+.timeline-event-groups button { display: block; margin-block: .25rem; }
+.timeline-tools button { margin: .25rem; }
+.workspace-tools:is(:empty) { display: none; }
+.workspace-tools { display: flex; justify-content: flex-end; gap: .5rem; }

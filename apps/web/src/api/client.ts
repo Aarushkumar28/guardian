@@ -44,10 +44,11 @@ export async function request<T>(
   const rehearsal = params.get("rehearsal");
   const rehearsalRoute =
     scoped || /^\/experience\/(?!historical-library\b)/.test(path);
+  const liveExperience = /^\/experience\/(?!historical-library\b)/.test(path);
   const prefix =
     rehearsal && params.get("market") === "replay" && rehearsalRoute
       ? `/api/timeline/runs/${encodeURIComponent(rehearsal)}`
-      : scoped && liveMarketSelected()
+      : (scoped || liveExperience) && liveMarketSelected()
         ? "/api/live"
         : "/api";
   const response = await fetch(`${prefix}${path}`, {

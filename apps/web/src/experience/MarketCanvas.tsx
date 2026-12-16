@@ -143,7 +143,10 @@ export function Candles({
       ref={el}
       className="tape-candles"
       role="img"
-      aria-label={description ?? `${symbol} ${hours}-hour candlesticks, forming in five-minute steps`}
+      aria-label={
+        description ??
+        `${symbol} ${hours}-hour candlesticks, forming in five-minute steps`
+      }
     />
   );
 }
@@ -200,12 +203,20 @@ export function MarketCanvas({
               {assetName(symbol)} <small>USD</small>
             </span>
             <strong
-              className={a.spark.at(-2)! > a.price ? "tick-down" : "tick-up"}
+              className={
+                a.price !== null && (a.spark.at(-2) ?? a.price) > a.price
+                  ? "tick-down"
+                  : "tick-up"
+              }
             >
-              {cash(a.price)}
+              {a.price === null ? "Waiting for data" : cash(a.price)}
             </strong>
             <Spark values={a.spark} />
-            <small>{`${a.change > 0 ? "+" : ""}${pct(a.change)} · 24h`}</small>
+            <small>
+              {a.change === null
+                ? "Latest market price"
+                : `${a.change > 0 ? "+" : ""}${pct(a.change)} · 24h`}
+            </small>
           </button>
         ))}
       </div>
@@ -242,9 +253,12 @@ export function MarketCanvas({
             />
           )}
           {selected === "BTCUSD" || selected === "ETHUSD" ? (
-            <button onClick={() => trade(selected)}>
-              Open paper order ticket
-            </button>
+            <details>
+              <summary>Paper orders</summary>
+              <button onClick={() => trade(selected)}>
+                Open paper order ticket
+              </button>
+            </details>
           ) : (
             <small>Market data only</small>
           )}

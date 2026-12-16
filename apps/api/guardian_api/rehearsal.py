@@ -98,6 +98,32 @@ class RehearsalDesk(ExperienceDesk):
             frame.update(start=self.tape.opening, end=row["end"])
             frame["fills"] = db.execute("SELECT COUNT(*) FROM paper_fills").fetchone()[0]
             frame["signals"] = db.execute("SELECT COUNT(*) FROM paper_signals").fetchone()[0]
+            frame["risk_checkpoints"] = [
+                dict(r)
+                for r in db.execute(
+                    "SELECT ts, es95, level FROM timeline_risk WHERE es95>0 "
+                    "ORDER BY es95 DESC, ts LIMIT 5"
+                )
+            ]
+            frame["overlap_events"] = (
+                [
+                    dict(r)
+                    for r in db.execute(
+                        """SELECT m.ts, json_extract(d.body,'$.instrument') AS instrument,
+                              COUNT(*) AS strategies,
+                              SUM(ABS(json_extract(m.body,'$.exposure_notional'))) AS gross
+                       FROM paper_marks m JOIN paper_instances i ON i.id=m.instance_id
+                       JOIN paper_subscriptions s ON s.id=i.subscription_id
+                       JOIN paper_definitions d ON d.id=s.strategy_id AND d.version=s.version
+                       WHERE i.session_id=? AND json_extract(m.body,'$.contracts') != 0
+                       GROUP BY m.ts, instrument, (json_extract(m.body,'$.contracts') > 0)
+                       HAVING COUNT(*) >= 2 ORDER BY gross DESC, m.ts LIMIT 5""",
+                        (row["id"],),
+                    )
+                ]
+                if row["status"] == "completed"
+                else []
+            )
             frame["risk_events"] = (
                 [
                     dict(r)

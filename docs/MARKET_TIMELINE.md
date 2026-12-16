@@ -15,3 +15,11 @@ Rehearsal sessions are local to one service process and expire on restart. Concu
 ## Local review
 
 The browser walkthrough used the 6 December 2026 UTC recorded window and the live subscriptions BTC Momentum, BTC Channel Breakout and Timeline EMA. It observed 31 simulated fills, inspected a loss event on a newly paused replay and returned to the live Guardian workspace. A separate 30-day request loaded finalized Delta history from 16 November 2026 at 20:00 UTC through 16 December 2026 at 20:00 UTC. Direct SSH to the existing Mumbai presenter host timed out during this review, so the private exchange session could not be reverified.
+
+## Shared interface correction
+
+Markets, Marketplace, Trading Bot, My Strategies and Guardian use the same page components in live and replay. The live market adapter supplies exchange trades, finalized candles and the isolated live paper ledger to the shared views. The live Guardian routes share the replay calculation and presentation code. Live reduction quotes are advisory. The live router has no rehearsal clock controls or simulated reduction approval endpoint.
+
+The apparent gross/net mismatch in the prior screenshot came from presentation timing. Both figures used the signed notionals from the same portfolio snapshot. Gross displayed an interpolated number while net updated immediately. Both exposure values now render together from the current snapshot. Gross remains the sum of absolute notionals, and net remains their signed sum.
+
+Rehearsal completion retains open simulated positions and reports them separately from a manual stop. The completion summary separates candle-level equity losses, realized P&L, shared exposure and sampled modeled risk. Event review replays the original inputs to the selected candle and calculates a reduction from that paused ledger. The manual counterfactual tool remains available separately.

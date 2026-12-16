@@ -306,9 +306,11 @@ function useSubscriptionFit(id: string) {
 }
 
 function SubscriptionForm({
+  onContinue,
   id,
   defaults,
 }: {
+  onContinue?: () => void;
   id: string;
   defaults: BacktestConfig;
 }) {
@@ -609,7 +611,7 @@ function SubscriptionForm({
       ) : (
         error != null && <ActionError error={error} />
       )}
-      {confirmation && <p role="status">{confirmation}</p>}
+      {confirmation && <p role="status">{confirmation} {onContinue && <button onClick={onContinue}>Continue to My Strategies</button>}</p>}
     </section>
   );
 }
@@ -777,9 +779,11 @@ function BacktestForm({
 }
 
 function StrategyDetail({
+  onContinue,
   id,
   onCompare,
 }: {
+  onContinue?: () => void;
   id: string;
   onCompare?: (id: string) => void;
 }) {
@@ -840,14 +844,16 @@ function StrategyDetail({
           defaults={defaults}
         />
       )}
-      <SubscriptionForm id={id} defaults={defaults} />
+      <SubscriptionForm onContinue={onContinue} id={id} defaults={defaults} />
     </>
   );
 }
 
 export function Marketplace({
+  onContinue,
   onCompare,
 }: {
+  onContinue?: () => void;
   onCompare?: (id: string) => void;
 }) {
   const [selected, setSelected] = useState<string | null>(null);
@@ -868,7 +874,7 @@ export function Marketplace({
         <button type="button" onClick={() => setSelected(null)}>
           Back to marketplace
         </button>
-        <StrategyDetail key={selected} id={selected} onCompare={onCompare} />
+        <StrategyDetail key={selected} id={selected} onCompare={onCompare} onContinue={onContinue} />
       </>
     );
   if (catalog.isPending) return <Loading />;
@@ -876,25 +882,6 @@ export function Marketplace({
     return (
       <Failure error={catalog.error} retry={() => void catalog.refetch()} />
     );
-  if (live) return (
-    <div className="algo-grid live-marketplace-grid">
-      {catalog.data.items.map((item) => {
-        const fit = liveFits.data?.items[item.strategy_id];
-        return (
-          <article className="panel" key={item.strategy_id}>
-            <small>{item.instrument} · {item.category}</small>
-            <h3>{item.name}</h3>
-            {item.backtest?.sparkline?.length ? (
-              <EquityCurve compact points={item.backtest.sparkline} />
-            ) : null}
-            {item.backtest && <p className="muted">Backtest {rate.format(item.backtest.total_return)}</p>}
-            {fit && <FitChip fit={fit} />}
-            <button type="button" onClick={() => setSelected(item.strategy_id)}>Check strategy</button>
-          </article>
-        );
-      })}
-    </div>
-  );
   return (
     <section className="panel market-table market-directory">
       <div className="market-directory-heading">
@@ -971,7 +958,9 @@ export function Marketplace({
                     : "—"}
                 </td>
                 <td>
-                  <MarketplaceFitCell id={item.strategy_id} />
+                  {live && liveFits.data?.items[item.strategy_id]
+                    ? <FitChip fit={liveFits.data.items[item.strategy_id]} />
+                    : <MarketplaceFitCell id={item.strategy_id} />}
                 </td>
                 <td>
                   <button
