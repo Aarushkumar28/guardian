@@ -69,6 +69,7 @@ class Recording:
     """Seven days of prior evidence, followed by a contiguous four-asset replay."""
 
     page_size = 1999
+    event_label: str | None = None
 
     @classmethod
     def configured(cls, settings: Settings) -> Recording:
@@ -227,7 +228,9 @@ def live_workspace_frame(
         history = [bar["close"] for bar in bars[-36:]]
         if price is not None:
             history.append(price)
-        assets[symbol] = dict(price=price, candles=hourly, spark=history, change=None)
+        assets[symbol] = dict(
+            price=price, candles=hourly, raw_candles=bars, spark=history, change=None
+        )
     return dict(
         simulated=True,
         state=snapshot["state"],
@@ -336,10 +339,21 @@ class ExperienceDesk(PaperDesk):
                 if r["released"] and r["session_id"] == row["id"]
             ]
             activity = paper_activity(db, row["id"])
-        assets: dict[str, Any] = {k: {"candles": [], "spark": []} for k in self.tape.bars}
+        assets: dict[str, Any] = {
+            k: {"candles": [], "raw_candles": [], "spark": []} for k in self.tape.bars
+        }
         for ts in range((cursor - DAY) // HOUR * HOUR, cursor, STEP):
             for symbol, bar in self.tape.at(ts).items():
                 asset = assets[symbol]
+                asset["raw_candles"].append(
+                    {
+                        "time": ts,
+                        "open": bar.open,
+                        "high": bar.high,
+                        "low": bar.low,
+                        "close": bar.close,
+                    }
+                )
                 bars = asset["candles"]
                 hour = ts // HOUR * HOUR
                 if not bars or bars[-1]["time"] != hour:
@@ -1081,7 +1095,7 @@ def experience_router(
             ]
             marks = db.execute(
                 """SELECT ts, CAST(json_extract(body, '$.equity') AS REAL) equity
-                   FROM paper_account_marks WHERE session_id=? ORDER BY ts DESC LIMIT 288""",
+                   FROM paper_account_marks WHERE session_id=? ORDER BY ts DESC LIMIT 8640""",
                 (key,),
             ).fetchall()
             earlier_peak = db.execute(
@@ -1137,7 +1151,7 @@ def experience_router(
                 },
                 "instances": strategies,
                 "names": names,
-                "curve": thin(curve, 96),
+                "curve": [*thin(curve[:-288], 360), *curve[-288:]],
                 "events": events,
             }
 

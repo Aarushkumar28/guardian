@@ -1,3 +1,8 @@
+import {
+  chartStyle,
+  resetViewport,
+  utcLabel,
+} from "../components/financialChart";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   createChart,
@@ -5,7 +10,6 @@ import {
   type ISeriesMarkersPluginApi,
   type Time,
   CandlestickSeries,
-  ColorType,
   type ISeriesApi,
   type UTCTimestamp,
 } from "lightweight-charts";
@@ -22,12 +26,16 @@ import {
 
 export function Spark({ values }: { values: number[] }) {
   if (!values.length) return null;
-  const low = Math.min(...values),
-    span = Math.max(...values) - low;
+  const center = (Math.max(...values) + Math.min(...values)) / 2;
+  const span = Math.max(
+    Math.max(...values) - Math.min(...values),
+    Math.abs(center) * 0.005,
+  );
+  const low = center - span / 2;
   const points = values
     .map(
       (v, i) =>
-        `${(i * 120) / Math.max(1, values.length - 1)},${span ? 31 - ((v - low) * 28) / span : 17}`,
+        `${(i * 120) / Math.max(15, values.length - 1)},${span ? 31 - ((v - low) * 28) / span : 17}`,
     )
     .join(" ");
   return (
@@ -55,6 +63,7 @@ export function Candles({
   description?: string;
 }) {
   const el = useRef<HTMLDivElement>(null);
+  const [readout, showReadout] = useState("");
   const series = useRef<ISeriesApi<"Candlestick"> | null>(null);
   const last = useRef<number | undefined>(undefined);
   const markers = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
@@ -62,17 +71,9 @@ export function Candles({
   useEffect(() => {
     if (!el.current) return;
     const chart = createChart(el.current, {
-      autoSize: true,
-      layout: {
-        background: { type: ColorType.Solid, color: "#fff" },
-        textColor: "#526068",
-      },
-      grid: { vertLines: { visible: false }, horzLines: { color: "#edf0f1" } },
-      rightPriceScale: { borderVisible: false, minimumWidth: 88 },
-      timeScale: {
-        timeVisible: true,
-        secondsVisible: false,
-        borderVisible: false,
+      ...chartStyle,
+      localization: {
+        timeFormatter: (time: number) => utcLabel.format(time * 1000) + " UTC",
       },
     });
     chartRef.current = chart;
@@ -87,6 +88,15 @@ export function Candles({
         precision: symbol === "XRPUSD" ? 4 : 2,
         minMove: symbol === "XRPUSD" ? 0.0001 : 0.01,
       },
+    });
+    const plot = series.current;
+    chart.subscribeCrosshairMove(({ time, seriesData }) => {
+      const value = seriesData.get(plot);
+      showReadout(
+        typeof time === "number" && value && "open" in value
+          ? `${utcLabel.format(time * 1000)} UTC · O ${cash(value.open)} · H ${cash(value.high)} · L ${cash(value.low)} · C ${cash(value.close)}`
+          : "",
+      );
     });
     markers.current = createSeriesMarkers(series.current, []);
     return () => {
@@ -107,7 +117,8 @@ export function Candles({
       series.current.setData(
         bars.map((b) => ({ ...b, time: b.time as UTCTimestamp })),
       );
-      chartRef.current?.timeScale().fitContent();
+      const chart = chartRef.current;
+      if (chart && stamp === undefined) resetViewport(chart, bars.length, 96);
     } else {
       for (const b of bars)
         if (b.time >= stamp)
@@ -139,15 +150,28 @@ export function Candles({
     );
   }, [activity, bars, symbol, hours]);
   return (
-    <div
-      ref={el}
-      className="tape-candles"
-      role="img"
-      aria-label={
-        description ??
-        `${symbol} ${hours}-hour candlesticks, forming in five-minute steps`
-      }
-    />
+    <div className="financial-chart">
+      <div
+        ref={el}
+        className="tape-candles"
+        role="img"
+        aria-label={
+          description ??
+          `${symbol} ${hours < 1 ? hours * 60 + " minutes" : hours + " hours"} · candlesticks in UTC`
+        }
+      />
+      <button
+        onClick={() => {
+          if (chartRef.current)
+            resetViewport(chartRef.current, bars.length, 96);
+        }}
+      >
+        Return to latest
+      </button>
+      <small className="chart-readout">
+        {readout || (bars.length < 4 ? "Limited candle history" : "\u00a0")}
+      </small>
+    </div>
   );
 }
 export function MarketCanvas({
@@ -163,9 +187,9 @@ export function MarketCanvas({
   const active = frame?.assets[selected];
   const [hours, setHours] = useState(1);
   const bars = useMemo(() => {
-    if (hours === 1) return active?.candles ?? [];
+    const source = active?.raw_candles ?? active?.candles ?? [];
     const result: Bar[] = [];
-    for (const bar of active?.candles ?? []) {
+    for (const bar of source) {
       const time = Math.floor(bar.time / (hours * 3600)) * hours * 3600;
       const end = result.at(-1);
       if (!end || end.time !== time) result.push({ ...bar, time });
@@ -176,7 +200,7 @@ export function MarketCanvas({
       }
     }
     return result;
-  }, [active?.candles, hours]);
+  }, [active?.candles, active?.raw_candles, hours]);
   return (
     <>
       <h1 className="market-head">
@@ -239,11 +263,21 @@ export function MarketCanvas({
                 value={hours}
                 onChange={(e) => setHours(Number(e.target.value))}
               >
+                <option value={1 / 12} disabled={!active?.raw_candles?.length}>
+                  5 minutes
+                </option>
+                <option value={0.25} disabled={!active?.raw_candles?.length}>
+                  15 minutes
+                </option>
                 <option value={1}>1 hour</option>
                 <option value={4}>4 hours</option>
               </select>
             </label>
           </div>
+          <small>
+            Display interval only · strategies evaluate five-minute candle
+            closes · UTC
+          </small>
           {active && frame && (
             <Candles
               bars={bars}

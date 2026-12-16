@@ -2030,3 +2030,8 @@ html:has(.experience) {
 .timeline-tools button { margin: .25rem; }
 .workspace-tools:is(:empty) { display: none; }
 .workspace-tools { display: flex; justify-content: flex-end; gap: .5rem; }
+
+.financial-chart { min-width: 0; }
+.financial-chart .chart-caption { flex-wrap: wrap; gap: .4rem; }
+.chart-readout { display: block; min-height: 1.4rem; color: #526068; }
+.financial-chart > button { margin-top: .4rem; }

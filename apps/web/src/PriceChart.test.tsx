@@ -17,7 +17,7 @@ vi.mock("lightweight-charts", () => ({
       chart.series(kind, options);
       return { setData: chart.data };
     },
-    timeScale: () => ({ fitContent: () => {} }),
+    timeScale: () => ({ setVisibleLogicalRange: () => {} }),
     remove: chart.remove,
   }),
   createSeriesMarkers: (_series: unknown, markers: unknown) => {

@@ -76,6 +76,18 @@ def test_timeline_is_bounded_isolated_and_reproducible(tmp_path: Path, monkeypat
         assert completed["fills"] == repeated["fills"] > 0
         assert completed["account"]["equity"] == repeated["account"]["equity"]
         assert client.post(root + "/control", json={"action": "step"}).status_code == 409
+        assert completed["scenario_curve"][-1]["value"] == completed["account"]["equity"]
+        assert first["assets"]["BTCUSD"]["raw_candles"][-1]["time"] < first["as_of"]
+        child = client.post("/timeline/start", json={"source_run": run["key"]}).raise_for_status()
+        inherited = (
+            client.get(f"/timeline/runs/{child.json()['key']}/experience/market")
+            .raise_for_status()
+            .json()
+        )
+        assert inherited["account"]["positions"] == []
+        assert inherited["fills"] == 0
+        assert inherited["instances"][0]["config"] == activated["config"]
+        assert client.get(root + "/experience/market").json()["state"] == "completed"
         assert client.get("/experience/market").json() == before
 
 

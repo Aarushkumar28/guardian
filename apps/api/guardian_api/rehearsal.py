@@ -47,6 +47,7 @@ class RehearsalInput(BaseModel):
     start: int | None = None
     end: int | None = None
     event: str | None = None
+    source_run: str | None = None
     portfolio: bool = True
     fast: bool = False
 
@@ -58,6 +59,7 @@ class TimelineControl(BaseModel):
 
 class RehearsalDesk(ExperienceDesk):
     bounded_replay = True
+    event_label: str | None = None
     stop_at: int | None = None
 
     def advance(
@@ -95,9 +97,26 @@ class RehearsalDesk(ExperienceDesk):
         with self.store.open() as db:
             row = current_session(db)
             assert row is not None
-            frame.update(start=self.tape.opening, end=row["end"])
+            frame.update(start=self.tape.opening, end=row["end"], scenario=self.event_label)
             frame["fills"] = db.execute("SELECT COUNT(*) FROM paper_fills").fetchone()[0]
             frame["signals"] = db.execute("SELECT COUNT(*) FROM paper_signals").fetchone()[0]
+            if row["status"] == "completed":
+                frame["scenario_curve"] = [
+                    {"ts": r[0], "value": r[1], "drawdown": r[2]}
+                    for r in db.execute(
+                        """SELECT ts,equity,1-equity/MAX(equity) OVER (ORDER BY ts)
+                           FROM (SELECT ts,json_extract(body,'$.equity') equity
+                           FROM paper_account_marks WHERE session_id=?) ORDER BY ts""",
+                        (row["id"],),
+                    )
+                ]
+                frame["market_returns"] = {
+                    symbol: bars[-1].close
+                    / bars[(self.tape.opening - self.tape.start) // STEP].open
+                    - 1
+                    for symbol, bars in self.tape.bars.items()
+                }
+
             frame["risk_checkpoints"] = [
                 dict(r)
                 for r in db.execute(
@@ -145,10 +164,11 @@ class RehearsalDesk(ExperienceDesk):
 
 class Rehearsals:
     def __init__(
-        self, live: PaperDesk, recording: Recording, *, authorized: bool, fit_budget: float
+        self, live: PaperDesk, recorded: ExperienceDesk, *, authorized: bool, fit_budget: float
     ) -> None:
         self.live = live
-        self.recording = recording
+        self.recorded = recorded
+        self.recording = recorded.tape
         self.authorized = authorized
         self.fit_budget = fit_budget
         self.directory = TemporaryDirectory(prefix="guardian-rehearsal-")
@@ -159,6 +179,7 @@ class Rehearsals:
         cutoff = (int(now.timestamp()) - PUBLICATION_GRACE) // STEP * STEP
         end = cutoff if body.end is None else body.end
         start = end - body.days * DAY if body.start is None else body.start
+        event_label = None
         if body.event:
             if self.recording.synthetic:
                 raise DeskError(409, "recorded_events_unavailable")
@@ -169,6 +190,7 @@ class Rehearsals:
             if window is None:
                 raise DeskError(404, "historical_scenario_not_found")
             start, end = window["start"], window["end"]
+            event_label = window["label"]
         if start % STEP or end % STEP or not STEP <= end - start <= 30 * DAY or end > cutoff:
             raise DeskError(422, "invalid_paper_range")
         warm = start - 7 * DAY - STEP
@@ -177,6 +199,7 @@ class Rehearsals:
         tape.start, tape.opening, tape.end = warm, start, end
         tape.synthetic, tape.archive, tape.reusable = False, None, None
         tape.retrieved = now
+        tape.event_label = event_label
         tape.bars, tape.contracts = {}, {}
         with public_history(attempts=4) as reader:
             tape.source_endpoint = reader.source_endpoint
@@ -210,12 +233,25 @@ class Rehearsals:
     def create(self, body: RehearsalInput, request: Request) -> dict[str, Any]:
         if not self.authorized:
             raise DeskError(403, "rehearsal_history_unavailable")
-        with self.live.store.open() as db:
+        source = self.live
+        if body.source_run == "recorded":
+            source = self.recorded
+        elif body.source_run:
+            with self.lock:
+                previous = self.runs.get(body.source_run)
+            if not previous:
+                raise DeskError(404, "rehearsal_not_found")
+            source = previous[0]
+        with source.store.open() as db:
             rows = instance_rows(db)
             strategies = [
                 row
                 for row in rows
-                if body.portfolio and not row["released"] and row["status"] in ("running", "paused")
+                if body.portfolio
+                and (
+                    (not row["released"] and row["status"] in ("running", "paused"))
+                    or (body.source_run is not None and row["last_action"] == "session_complete")
+                )
             ]
             drafts = db.execute("SELECT * FROM custom_drafts").fetchall()
             versions = db.execute(
@@ -226,14 +262,20 @@ class Rehearsals:
         with self.lock:
             if len(self.runs) >= 8:
                 raise DeskError(409, "rehearsal_capacity")
-        return self.start(
-            self.tape(body, datetime.now(UTC)),
+        tape = self.tape(body, datetime.now(UTC))
+        result = self.start(
+            tape,
             strategies,
             drafts,
             versions,
             request.app.state.desk,
             fast=body.fast,
         )
+        if body.source_run:
+            prior = source.session()
+            if prior and prior["status"] == "playing":
+                source.control_session("pause", prior["id"], None, 1, None)
+        return result
 
     def start(
         self,
@@ -249,6 +291,7 @@ class Rehearsals:
         key = uuid4().hex
         desk = RehearsalDesk(self.live.market, Path(self.directory.name) / f"{key}.db", tape)
         desk.stop_at = stop_at
+        desk.event_label = tape.event_label
         desk.store.initialize()
         session = desk._open_session(
             {symbol: tape.source_endpoint for symbol in tape.bars},

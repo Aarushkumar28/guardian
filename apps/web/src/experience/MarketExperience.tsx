@@ -1,3 +1,4 @@
+import { restoreScenarioContext } from "./PortfolioScenarios";
 import { DecisionExplorer } from "./DecisionExplorer";
 import { DeltaDemoStatus } from "./ConnectedDemo";
 import { HistoricalMarketLibrary, LiveSourceStatus } from "./MarketProviders";
@@ -75,6 +76,7 @@ function Transport({
       {f && (
         <>
           <time>{marketTime(f.as_of)}</time>
+          {f.scenario && <strong>{f.scenario}</strong>}
           {f.start !== undefined && f.end !== undefined && (
             <label className="timeline-progress">
               <span>
@@ -253,11 +255,6 @@ export function MarketExperience() {
   const lab =
     new URLSearchParams(window.location.search).get("market") === "synthetic";
   const [compare, setCompare] = useState<string>();
-  const [marketView, setMarketView] = useState<"replay" | "library">(() =>
-    new URLSearchParams(location.search).get("view") === "library"
-      ? "library"
-      : "replay",
-  );
   const [page, setPage] = useState<Page>(
     () =>
       pages.find(
@@ -312,7 +309,11 @@ export function MarketExperience() {
         // The session may already be complete or have expired. The live ledger is independent.
       }
     }
-    openMarketClock(page);
+    if (
+      !new URLSearchParams(location.search).has("scenario") ||
+      !restoreScenarioContext()
+    )
+      openMarketClock(page);
   }
   async function manualTrade(symbol: "BTCUSD" | "ETHUSD" = "BTCUSD") {
     try {
@@ -397,7 +398,11 @@ export function MarketExperience() {
             <Transport rehearsal={rehearsal} page={page} />
           )}
           {!live && !lab && !connected && (
-            <button onClick={() => void returnToLive()}>Return to Live</button>
+            <button onClick={() => void returnToLive()}>
+              {new URLSearchParams(location.search).has("scenario")
+                ? "Return to prior workspace"
+                : "Return to Live"}
+            </button>
           )}
           {live && !settings && !manual && <PortfolioRehearsal page={page} />}
           {live && page === "Markets" && !settings && !manual && (
@@ -406,20 +411,6 @@ export function MarketExperience() {
         </div>
         <div className="workspace-tools">
           {" "}
-          {!lab &&
-            !connected &&
-            !settings &&
-            !manual &&
-            !explore &&
-            page === "Markets" && (
-              <button
-                onClick={() =>
-                  setMarketView(marketView === "library" ? "replay" : "library")
-                }
-              >
-                {marketView === "library" ? "← Markets" : "Market Lab ↗"}
-              </button>
-            )}
           {!lab &&
             !connected &&
             !settings &&
@@ -519,11 +510,7 @@ export function MarketExperience() {
             />
           </>
         ) : page === "Markets" ? (
-          marketView === "library" ? (
-            <HistoricalMarketLibrary />
-          ) : (
-            <MarketCanvas go={go} trade={manualTrade} />
-          )
+          <MarketCanvas go={go} trade={manualTrade} />
         ) : page === "Marketplace" ? (
           <Marketplace
             onContinue={() => go("My strategies")}
@@ -547,6 +534,7 @@ export function MarketExperience() {
           />
         ) : (
           <GuardianBook
+            choose={go}
             locked={locked}
             live={live}
             comparison={

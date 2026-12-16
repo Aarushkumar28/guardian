@@ -115,7 +115,7 @@ def create_app(settings: Settings | None = None, *, catalog: Catalog | None = No
     rehearsals = (
         Rehearsals(
             live_paper,
-            experience.tape,
+            experience,
             authorized=not resolved.public_deployment or resolved.delta_distribution_authorized,
             fit_budget=resolved.fit_budget_pct,
         )

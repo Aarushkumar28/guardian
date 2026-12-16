@@ -1,3 +1,4 @@
+import { PortfolioScenarios } from "./PortfolioScenarios";
 import { ScenarioPrice } from "./ScenarioPrice";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -173,7 +174,9 @@ function Overview({
           </strong>
           <ComparisonChart
             height={160}
-            label="Paper equity, latest 24 market hours"
+            label="Paper portfolio equity in USD"
+            unit="equity"
+            startingEquity={book.account.initial_capital}
             series={[
               {
                 label: "Equity",
@@ -183,7 +186,7 @@ function Overview({
             ]}
           />
           <small>
-            Last 24 market hours · Current drawdown{" "}
+            Available portfolio marks · Current drawdown{" "}
             {book.drawdown == null ? "—" : pct(book.drawdown)}
           </small>
         </section>
@@ -943,10 +946,12 @@ export function GuardianBook({
   locked,
   live = false,
   comparison,
+  choose,
 }: {
   locked: boolean;
   live?: boolean;
   comparison?: React.ReactNode;
+  choose?: (page: "Marketplace" | "Build a bot") => void;
 }) {
   const [auditFirst, setAuditFirst] = useState(false);
   const [pro, setPro] = useState(
@@ -959,7 +964,11 @@ export function GuardianBook({
       ? "Strategy Intelligence"
       : directReview
         ? "Interventions"
-        : "Overview",
+        : new URLSearchParams(location.search).has("scenario") ||
+            new URLSearchParams(location.search).get("guardian_view") ===
+              "scenarios"
+          ? "Market Scenarios"
+          : "Overview",
   );
   const [initialTarget, seedTarget] = useState<string>();
   function review(target: string) {
@@ -1059,10 +1068,20 @@ export function GuardianBook({
               {comparison}
             </>
           ) : view === "Market Scenarios" ? (
-            <Stress
-              book={book}
-              cut={cut?.snapshot_id === book.snapshot_id ? cut : undefined}
-            />
+            <>
+              <PortfolioScenarios
+                book={book}
+                choose={choose ?? (() => undefined)}
+                intelligence={() => select("Strategy Intelligence")}
+              />
+              <details>
+                <summary>Manual scenario analysis</summary>
+                <Stress
+                  book={book}
+                  cut={cut?.snapshot_id === book.snapshot_id ? cut : undefined}
+                />
+              </details>
+            </>
           ) : (
             <Mitigation
               book={book}

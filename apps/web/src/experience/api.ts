@@ -16,10 +16,14 @@ export type Asset = {
   price: number | null;
   change: number | null;
   candles: Bar[];
+  raw_candles?: Bar[];
   spark: number[];
 };
 export type Frame = {
   as_of: number;
+  scenario_curve?: { ts: number; value: number; drawdown: number }[];
+  market_returns?: Record<string, number>;
+  scenario?: string;
   start?: number;
   end?: number;
   fills?: number;

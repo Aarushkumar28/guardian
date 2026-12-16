@@ -46,8 +46,8 @@ __all__ = [
 PUBLICATION_GRACE = 5
 BATCH_BARS = 120
 RETRY_SECONDS = 5
-CHART_BARS = 120
-INITIAL_HISTORY_BARS = 36
+CHART_BARS = 288
+INITIAL_HISTORY_BARS = 288
 
 
 def completed_page(reader: HistoryReader, symbol: str, start: int, end: int) -> dict[int, Candle]:
