@@ -1,0 +1,79 @@
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+
+from guardian_api.catalog import Catalog
+from guardian_api.experience import Recording
+from guardian_api.main import create_app
+from guardian_api.paper_storage import STEP
+from guardian_api.rehearsal import Rehearsals
+from guardian_api.settings import Settings
+
+
+def test_timeline_is_bounded_isolated_and_reproducible(tmp_path: Path, monkeypatch) -> None:
+    # Synthetic fixture exercises only the state machine. Production rejects synthetic input.
+    tape = Recording(synthetic=True)
+    tape.end = tape.opening + STEP * 120
+    monkeypatch.setattr(Rehearsals, "tape", lambda *_: tape)
+    settings = Settings(
+        _env_file=None,
+        GUARDIAN_MARKET_EXPERIENCE=True,
+        GUARDIAN_MARKET_DB_PATH=tmp_path / "market.db",
+        GUARDIAN_DB_PATH=tmp_path / "desk.db",
+    )
+    with TestClient(create_app(settings, catalog=Catalog(k=20))) as client:
+        client.post("/experience/control", json={"action": "pause"}).raise_for_status()
+        fit = (
+            client.post(
+                "/paper-portfolio/marketplace-fit",
+                json={
+                    "strategy_id": "btc-breakout",
+                    "allocated_capital": 2000,
+                    "config": {"lookback": 2},
+                },
+            )
+            .raise_for_status()
+            .json()
+        )
+        activated = (
+            client.post(
+                "/experience/activate",
+                json={
+                    "strategy_id": "btc-breakout",
+                    "capital": 2000,
+                    "config": {"lookback": 2},
+                    "request_id": "timeline-regression",
+                    "snapshot_id": fit["snapshot_id"],
+                },
+            )
+            .raise_for_status()
+            .json()
+        )
+        before = client.get("/experience/market").raise_for_status().json()
+        run = client.post("/timeline/start", json={}).raise_for_status().json()
+        root = "/timeline/runs/" + run["key"]
+        first = client.get(root + "/experience/market").raise_for_status().json()
+        assert first["fills"] == first["signals"] == 0
+        assert first["instances"][0]["strategy_id"] == activated["strategy_id"]
+        assert first["instances"][0]["config"] == activated["config"]
+        assert client.get(root + "/delta-demo/account").status_code == 404
+        assert (
+            client.get(root + "/experience/guardian").raise_for_status().json()["report"]["es95"]
+            == 0
+        )
+        client.post(root + "/control", json={"action": "step"}).raise_for_status()
+        assert client.get(root + "/experience/market").json()["as_of"] == first["as_of"] + STEP
+        copy = client.post(root + "/rewind", json={}).raise_for_status().json()
+        copy_root = "/timeline/runs/" + copy["key"]
+        for index in range(120):
+            client.post(copy_root + "/control", json={"action": "step"}).raise_for_status()
+            if index:
+                client.post(root + "/control", json={"action": "step"}).raise_for_status()
+        completed = client.get(root + "/experience/market").json()
+        repeated = client.get(copy_root + "/experience/market").json()
+        assert completed["state"] == repeated["state"] == "completed"
+        assert completed["as_of"] == repeated["as_of"] == tape.end
+        assert completed["fills"] == repeated["fills"] > 0
+        assert completed["account"]["equity"] == repeated["account"]["equity"]
+        assert client.post(root + "/control", json={"action": "step"}).status_code == 409
+        assert client.get("/experience/market").json() == before

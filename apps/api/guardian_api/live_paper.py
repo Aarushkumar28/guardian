@@ -33,6 +33,16 @@ from guardian_delta.live import (
     subscribed_candles,
 )
 
+__all__ = [
+    "PUBLICATION_GRACE",
+    "SYMBOLS",
+    "WORKSPACE_SYMBOLS",
+    "DeltaReadError",
+    "LiveFeed",
+    "live_paper_router",
+    "public_history",
+]
+
 PUBLICATION_GRACE = 5
 BATCH_BARS = 120
 RETRY_SECONDS = 5
@@ -50,6 +60,13 @@ def completed_page(reader: HistoryReader, symbol: str, start: int, end: int) -> 
             raise HistoryError("conflicting live REST duplicate")
         candles[bar.ts] = bar
     return candles
+
+
+@contextmanager
+def public_history(*, attempts: int) -> Iterator[HistoryReader]:
+    """Open a public Delta reader with the retry budget appropriate to its caller."""
+    with httpx.Client(base_url=DELTA_INDIA, timeout=10) as http:
+        yield DeltaHistory(http, attempts=attempts)
 
 
 class LiveFeed:

@@ -86,7 +86,7 @@ export function LiveSourceStatus() {
   const data = market.data;
   return (
     <span aria-label="Exchange source status">
-      Delta India ·{" "}
+      LIVE · Delta India ·{" "}
       {market.isError
         ? "Connection interrupted"
         : !data

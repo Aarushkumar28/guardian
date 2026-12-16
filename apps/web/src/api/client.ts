@@ -40,7 +40,16 @@ export async function request<T>(
     /^\/(historical-paper|paper-portfolio|decision-explorer|trading-bot|intelligence|marketplace|backtests)(?:[/?]|$)/.test(
       path,
     );
-  const prefix = scoped && liveMarketSelected() ? "/api/live" : "/api";
+  const params = new URLSearchParams(window.location.search);
+  const rehearsal = params.get("rehearsal");
+  const rehearsalRoute =
+    scoped || /^\/experience\/(?!historical-library\b)/.test(path);
+  const prefix =
+    rehearsal && params.get("market") === "replay" && rehearsalRoute
+      ? `/api/timeline/runs/${encodeURIComponent(rehearsal)}`
+      : scoped && liveMarketSelected()
+        ? "/api/live"
+        : "/api";
   const response = await fetch(`${prefix}${path}`, {
     method,
     signal,

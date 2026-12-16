@@ -31,12 +31,14 @@ export function GuardianNetwork({
   const [window, setWindow] = useState(30);
   const [node, setNode] = useState<string>();
   const [pair, setPair] = useState<Relationship>();
-  const active = book.instances.filter((s) =>
-    ["running", "paused", "stopping"].includes(s.status),
+  const rehearsal = new URLSearchParams(location.search).has("rehearsal");
+  const returnClock = rehearsal ? book.market_as_of : undefined;
+  const active = book.instances.filter(
+    (s) => rehearsal || ["running", "paused", "stopping"].includes(s.status),
   );
   const ids = active.map((s) => s.strategy_instance_id);
   const historical = useQuery({
-    queryKey: ["guardian", "history", method, minutes, days, ids],
+    queryKey: ["guardian", "history", method, minutes, days, ids, returnClock],
     queryFn: () =>
       experience.relationships(method, 30, undefined, undefined, minutes, days),
     enabled: ids.length > 1 && (advanced || map !== "Exposure flow"),
@@ -62,6 +64,7 @@ export function GuardianNetwork({
       "pair",
       method,
       window,
+      returnClock,
       selected?.left,
       selected?.right,
       minutes,

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { request } from "../api/client";
+import { liveMarketSelected, request } from "../api/client";
 import type { PaperAccount, PaperInstance, PaperRisk } from "../api/paper";
 import type { BacktestConfig, BookFit } from "../api/marketplace";
 
@@ -20,6 +20,12 @@ export type Asset = {
 };
 export type Frame = {
   as_of: number;
+  start?: number;
+  end?: number;
+  fills?: number;
+  signals?: number;
+  risk_checkpoints?: { ts: number; es95: number; level: string }[];
+  risk_events?: { ts: number; loss: number }[];
   state: string;
   speed: number;
   observed: boolean;
@@ -120,6 +126,7 @@ export const experience = {
       "/experience/relationships?" +
         new URLSearchParams({
           method,
+          ...(liveMarketSelected() ? { live_portfolio: "true" } : {}),
           window: String(window),
           minutes: String(minutes),
           days: String(days),

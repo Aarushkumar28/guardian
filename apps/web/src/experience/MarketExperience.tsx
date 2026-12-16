@@ -14,15 +14,18 @@ import { MyStrategies, PaperPortfolio } from "../screens/HistoricalPaper";
 import { Intelligence } from "../screens/Intelligence";
 import type { CompareSeed } from "../api/intelligence";
 import { PaperRiskPanel } from "../screens/PaperTrade";
-import { api, liveMarketSelected } from "../api/client";
+import { api, liveMarketSelected, request } from "../api/client";
+import { paperApi } from "../api/paper";
 import { SettingsScreen } from "../screens/Settings";
 import { PaperTrade } from "../screens/PaperTrade";
 import { ActionError, Confirm, Panel } from "../components/DeskUI";
 import { MarketCanvas } from "./MarketCanvas";
 import { BotStudio, StrategyShelf } from "./Strategies";
 import { StrategyBook } from "./Book";
+import { GuardianNetwork } from "./GuardianNetwork";
 import { GuardianBook } from "./GuardianBook";
-import { experience, useFrame, type Page } from "./api";
+import { cash, experience, useFrame, type Page } from "./api";
+import { MarketTimeline, openMarketClock } from "./MarketTimeline";
 import "./experience.css";
 const pages: Page[] = [
   "Markets",
@@ -31,23 +34,65 @@ const pages: Page[] = [
   "My strategies",
   "Guardian",
 ];
-function Transport() {
+function Transport({
+  rehearsal,
+  page,
+}: {
+  rehearsal?: string | null;
+  page: Page;
+}) {
   const q = useQueryClient();
-  const market = useFrame(({ state, as_of, observed, speed }) => ({
-    state,
-    as_of,
-    observed,
-    speed,
-  }));
+  const market = useFrame(
+    ({
+      state,
+      as_of,
+      observed,
+      speed,
+      start,
+      end,
+      fills,
+      signals,
+      risk_events,
+      risk_checkpoints,
+    }) => ({
+      start,
+      end,
+      risk_events,
+      risk_checkpoints,
+      fills,
+      signals,
+      state,
+      as_of,
+      observed,
+      speed,
+    }),
+  );
   const controls = useMutation({
     mutationFn: ({
       action,
       speed,
     }: {
-      action: "play" | "pause" | "speed";
+      action: "play" | "pause" | "speed" | "step" | "fast";
       speed?: number;
-    }) => experience.control(action, speed),
+    }) =>
+      rehearsal
+        ? request(`/timeline/runs/${encodeURIComponent(rehearsal)}/control`, {
+            action,
+            speed: speed ?? 1,
+          })
+        : experience.control(
+            action === "step" || action === "fast" ? "pause" : action,
+            speed,
+          ),
     onSuccess: () => q.invalidateQueries({ queryKey: ["experience", "frame"] }),
+  });
+  const rewind = useMutation({
+    mutationFn: (at?: number) =>
+      request<{ key: string }>(
+        `/timeline/runs/${encodeURIComponent(rehearsal ?? "")}/rewind${at ? `?at=${at}` : ""}`,
+        {},
+      ),
+    onSuccess: ({ key }) => openMarketClock(page, key),
   });
   const f = market.data;
   return (
@@ -57,9 +102,23 @@ function Transport() {
         {!f
           ? "Connecting…"
           : f.observed
-            ? "Recorded candles"
+            ? "REPLAY · Recorded candles"
             : "Synthetic candles"}
       </span>
+      {f?.start !== undefined && f.end !== undefined && (
+        <span>
+          {new Date(f.start * 1000).toISOString()} –{" "}
+          {new Date(f.end * 1000).toISOString()}
+        </span>
+      )}
+      {f?.state === "completed" && (
+        <span role="status">
+          Rehearsal complete · {f.fills ?? 0} simulated fills
+          {f.signals === 0
+            ? " · No strategy signals in this window. Try another period."
+            : ""}
+        </span>
+      )}
       {f && (
         <>
           <time>
@@ -70,7 +129,7 @@ function Transport() {
             UTC · simulation clock
           </time>
           <button
-            disabled={controls.isPending}
+            disabled={controls.isPending || f.state === "completed"}
             onClick={() =>
               controls.mutate({
                 action: f.state === "playing" ? "pause" : "play",
@@ -81,8 +140,8 @@ function Transport() {
           </button>
           <select
             aria-label="Playback speed"
-            value={f.speed}
-            disabled={controls.isPending}
+            value={f.speed > 10 ? 10 : f.speed}
+            disabled={controls.isPending || f.state === "completed"}
             onChange={(e) =>
               controls.mutate({
                 action: "speed",
@@ -96,14 +155,69 @@ function Transport() {
               </option>
             ))}
           </select>
+          {rehearsal && (
+            <>
+              <button
+                disabled={controls.isPending || f.state !== "paused"}
+                onClick={() => controls.mutate({ action: "step" })}
+              >
+                Step one candle
+              </button>
+              <button
+                disabled={controls.isPending || f.state === "completed"}
+                onClick={() => controls.mutate({ action: "fast" })}
+              >
+                Fast-forward
+              </button>
+            </>
+          )}
         </>
       )}
-      <ActionError error={controls.error} />
+      {rehearsal && f && (
+        <>
+          <button
+            disabled={rewind.isPending}
+            onClick={() => rewind.mutate(undefined)}
+          >
+            Rewind to start
+          </button>
+          {!!f.risk_checkpoints?.length && (
+            <details>
+              <summary>Highest sampled expected shortfall</summary>
+              {f.risk_checkpoints.map(({ ts, es95, level }) => (
+                <button
+                  disabled={rewind.isPending}
+                  key={ts}
+                  onClick={() => rewind.mutate(ts)}
+                >
+                  {new Date(ts * 1000).toISOString()} · {cash(es95)} · {level}
+                </button>
+              ))}
+            </details>
+          )}
+          {!!f.risk_events?.length && (
+            <details>
+              <summary>Largest candle-level equity losses</summary>
+              {f.risk_events.map(({ ts, loss }) => (
+                <button
+                  disabled={rewind.isPending}
+                  key={ts}
+                  onClick={() => rewind.mutate(ts)}
+                >
+                  {new Date(ts * 1000).toISOString()} · {cash(loss)}
+                </button>
+              ))}
+            </details>
+          )}
+        </>
+      )}
+      <ActionError error={controls.error ?? rewind.error ?? market.error} />
     </div>
   );
 }
 export function MarketExperience() {
   const live = liveMarketSelected();
+  const rehearsal = new URLSearchParams(location.search).get("rehearsal");
   const connected =
     new URLSearchParams(location.search).get("market") === "connected";
   const [explore, setExplore] = useState(false);
@@ -144,13 +258,27 @@ export function MarketExperience() {
     },
   });
   const locked = !config.data || config.data.kill_switch;
-  const destinations = lab || connected ? pages.filter((p) => p === "Markets") : pages;
+  const destinations =
+    lab || connected ? pages.filter((p) => p === "Markets") : pages;
   function go(p: Page) {
     setPage(p);
     setExplore(false);
     showSettings(false);
     showManual(false);
     window.scrollTo({ top: 0 });
+  }
+  async function returnToLive() {
+    if (rehearsal) {
+      try {
+        await request(
+          `/timeline/runs/${encodeURIComponent(rehearsal)}/control`,
+          { action: "pause" },
+        );
+      } catch {
+        // The session may already be complete or have expired. The live ledger is independent.
+      }
+    }
+    openMarketClock(page);
   }
   async function manualTrade(symbol: "BTCUSD" | "ETHUSD" = "BTCUSD") {
     try {
@@ -190,7 +318,9 @@ export function MarketExperience() {
             </option>
           )}
           {destinations.map((p) => (
-            <option key={p} value={p}>{p === "Build a bot" ? "Trading Bot" : p}</option>
+            <option key={p} value={p}>
+              {p === "Build a bot" ? "Trading Bot" : p}
+            </option>
           ))}
         </select>
         <nav aria-label="Primary">
@@ -206,27 +336,10 @@ export function MarketExperience() {
             </button>
           ))}
         </nav>
-          <label className="workspace-environment">
-            Environment
-            <select
-              aria-label="Market environment"
-              value={
-                live
-                  ? "live"
-                  : lab
-                    ? "synthetic"
-                    : connected
-                      ? "connected"
-                      : "replay"
-              }
-              onChange={(e) => location.assign("?market=" + e.target.value)}
-            >
-              <option value="live">Live Paper</option>
-              <option value="replay">Historical Replay</option>
-              <option value="synthetic">Synthetic Simulation</option>
-              <option value="connected">Connected Demo</option>
-            </select>
-          </label>
+        {!connected && <a href="?market=connected">Connected Demo</a>}
+        {connected && (
+          <button onClick={() => openMarketClock("Markets")}>Go Live</button>
+        )}
         <button
           className="desk-switch"
           onClick={() => {
@@ -240,7 +353,6 @@ export function MarketExperience() {
       </header>
       <main id="market-main">
         <div className="market-utility">
-
           {live ? (
             <LiveSourceStatus />
           ) : lab ? (
@@ -248,7 +360,7 @@ export function MarketExperience() {
           ) : connected ? (
             <span>Private · Delta India testnet</span>
           ) : (
-            <Transport />
+            <Transport rehearsal={rehearsal} page={page} />
           )}
           {!live &&
             !lab &&
@@ -277,6 +389,16 @@ export function MarketExperience() {
                 Decision Explorer
               </button>
             )}
+          {!live && !lab && !connected && (
+            <button onClick={() => void returnToLive()}>Return to Live</button>
+          )}
+          {live && page === "Markets" && !settings && !manual && (
+            <MarketTimeline page={page} portfolio={false} />
+          )}
+          {live &&
+            (page === "My strategies" || page === "Guardian") &&
+            !settings &&
+            !manual && <PortfolioRehearsal page={page} />}
         </div>
         <ActionError error={error} />
         {settings ? (
@@ -297,7 +419,7 @@ export function MarketExperience() {
                 </p>
               </section>
               {config.data && <SettingsScreen settings={config.data} />}
-              {!live && !lab && !connected && (
+              {!live && !lab && !connected && !rehearsal && (
                 <Panel title="Paper simulation">
                   <p>
                     Start a fresh paper account and rewind the market replay.
@@ -401,6 +523,7 @@ export function MarketExperience() {
             <>
               <h1>Guardian</h1>
               <PaperRiskPanel />
+              <LiveRelationships />
               <details open={compare ? true : undefined}>
                 <summary>Strategy intelligence</summary>
                 <Intelligence seed={compare ?? { mode: "live", id: "" }} />
@@ -419,6 +542,10 @@ export function MarketExperience() {
               <MarketCanvas go={go} trade={manualTrade} />
             )}
           </>
+        ) : page === "Marketplace" && rehearsal ? (
+          <Marketplace onCompare={() => go("Guardian")} />
+        ) : page === "Build a bot" && rehearsal ? (
+          <TradingBot onCompare={() => go("Guardian")} />
         ) : page === "Marketplace" ? (
           <StrategyShelf done={() => go("My strategies")} locked={locked} />
         ) : page === "Build a bot" ? (
@@ -437,5 +564,55 @@ export function MarketExperience() {
         <a href="/chart-license.txt">Chart license</a>
       </footer>
     </div>
+  );
+}
+
+function PortfolioRehearsal({ page }: { page: Page }) {
+  const strategies = useQuery({
+    queryKey: ["timeline", "active"],
+    queryFn: ({ signal }) => paperApi.subscriptions(signal),
+    refetchInterval: 3000,
+  });
+  return strategies.data?.items.some(
+    ({ status }) => status === "running" || status === "paused",
+  ) ? (
+    <MarketTimeline page={page} portfolio />
+  ) : null;
+}
+
+function LiveRelationships() {
+  const account = useQuery({
+    queryKey: ["timeline", "live-relationships"],
+    queryFn: async ({ signal }) => {
+      const [risk, subscriptions] = await Promise.all([
+        paperApi.risk(signal),
+        paperApi.subscriptions(signal),
+      ]);
+      return {
+        ...risk,
+        instances: subscriptions.items,
+        names: Object.fromEntries(
+          subscriptions.items.map((item) => [
+            item.strategy_instance_id,
+            item.name,
+          ]),
+        ),
+        down_shocks: {},
+        curve: [],
+        events: [],
+      };
+    },
+    refetchInterval: 5000,
+  });
+  return (
+    account.data && (
+      <details>
+        <summary>Portfolio relationships and exposure</summary>
+        <p>
+          Historical returns are calculated separately from current positions.
+        </p>
+        <GuardianNetwork book={account.data} />
+      </details>
+    )
   );
 }

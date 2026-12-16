@@ -30,6 +30,7 @@ from guardian_api.paper_demo import paper_demo_router
 from guardian_api.paper_routes import paper_router
 from guardian_api.paper_storage import MODE as HISTORICAL_PAPER_MODE
 from guardian_api.paper_webhook import webhook_router
+from guardian_api.rehearsal import Rehearsals
 from guardian_api.routes import router
 from guardian_api.settings import Enforcement, Mode, Settings, get_settings
 from guardian_api.store import Store
@@ -106,6 +107,17 @@ def create_app(settings: Settings | None = None, *, catalog: Catalog | None = No
         auto_start=resolved.starts_in_live_market,
     )
 
+    rehearsals = (
+        Rehearsals(
+            live_paper,
+            experience.tape,
+            authorized=not resolved.public_deployment or resolved.delta_distribution_authorized,
+            fit_budget=resolved.fit_budget_pct,
+        )
+        if experience is not None
+        else None
+    )
+
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         paper.recover()
@@ -141,7 +153,10 @@ def create_app(settings: Settings | None = None, *, catalog: Catalog | None = No
         def experience_tick() -> None:
             assert experience is not None
             with desk.lock:
-                experience.tick(bool(desk.settings["kill_switch"]))
+                halted = bool(desk.settings["kill_switch"])
+                experience.tick(halted)
+                if rehearsals is not None:
+                    rehearsals.tick(halted)
 
         async def paper_clock() -> None:
             while True:
@@ -202,7 +217,10 @@ def create_app(settings: Settings | None = None, *, catalog: Catalog | None = No
         lifespan=lifespan,
     )
     if experience is not None:
-        application.include_router(experience_router(experience))
+        application.include_router(experience_router(experience, live=live_paper))
+    if rehearsals is not None:
+        application.include_router(rehearsals.router())
+        application.mount("/timeline/runs/{rehearsal_key}", rehearsals)
     application.include_router(
         marketplace_router(resolved.market_db_path, paper.subscribed_ids, paper.owns_custom)
     )

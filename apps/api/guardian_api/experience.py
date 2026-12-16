@@ -173,6 +173,8 @@ class Recording:
 
 
 class ExperienceDesk(PaperDesk):
+    bounded_replay = False
+
     def __init__(self, market: MarketStore, path: Path, tape: Recording) -> None:
         super().__init__(market, path)
         self.tape = tape
@@ -668,7 +670,7 @@ def compare_regimes(tape: Recording, left: str, right: str, capital: float) -> l
     return rows
 
 
-def experience_router(paper: ExperienceDesk) -> APIRouter:
+def experience_router(paper: ExperienceDesk, *, live: PaperDesk | None = None) -> APIRouter:
     router = APIRouter(prefix="/experience")
 
     synthetic = Recording(synthetic=True)
@@ -854,6 +856,20 @@ def experience_router(paper: ExperienceDesk) -> APIRouter:
             "end": paper.tape.opening,
         }
 
+    @lru_cache(maxsize=24)
+    def live_sample(strategy_id: str, version: str, config_json: str) -> dict[str, Any]:
+        assert live is not None
+        with live.store.open() as db:
+            rule, config = saved_rule(db, strategy_id, version, json.loads(config_json))
+        symbol = rule.spec.instrument
+        return execute(
+            paper.tape.bars[symbol][: (paper.tape.opening - paper.tape.start) // STEP],
+            paper.tape.contracts[symbol],
+            config,
+            paper.tape.source_endpoint,
+            strategy=rule,
+        )
+
     @router.get("/relationships")
     def relationships(
         method: Method = "pearson",
@@ -862,21 +878,51 @@ def experience_router(paper: ExperienceDesk) -> APIRouter:
         right: str | None = None,
         minutes: Literal["5", "15", "60"] = "60",
         days: int = Query(7, ge=1, le=7),
+        live_portfolio: bool = False,
     ) -> dict[str, Any]:
-        with paper.store.open() as db:
+        live_portfolio = live_portfolio and live is not None
+        source = live if live_portfolio and live is not None else paper
+        samples = {}
+        with source.store.open() as db:
+            session = current_session(db)
             rows = [
                 r
                 for r in instance_rows(db)
-                if not r["released"] and r["status"] in ("running", "paused", "stopping")
+                if (
+                    paper.bounded_replay
+                    and session is not None
+                    and r["session_id"] == session["id"]
+                )
+                or (not r["released"] and r["status"] in ("running", "paused", "stopping"))
             ]
-        if left is not None or right is not None:
-            rows = [r for r in rows if r["id"] in (left, right)]
-        samples = {}
-        for r in rows:
-            run = paper.sample(r["strategy_id"], r["version"], json.loads(r["config"]))
-            samples[r["id"]] = [mark(m) for m in run["equity"]]
+            if left is not None or right is not None:
+                rows = [r for r in rows if r["id"] in (left, right)]
+            if paper.bounded_replay:
+                for r in rows:
+                    samples[r["id"]] = [
+                        mark(json.loads(point["body"]))
+                        for point in db.execute(
+                            "SELECT body FROM paper_marks WHERE instance_id=? ORDER BY ts",
+                            (r["id"],),
+                        )
+                    ]
+                end = session["cursor"] if session else paper.tape.opening
+            else:
+                end = paper.tape.opening
+        if not paper.bounded_replay:
+            for r in rows:
+                if live_portfolio:
+                    if paper.tape.synthetic:
+                        samples[r["id"]] = []
+                        continue
+                    run = live_sample(r["strategy_id"], r["version"], r["config"])
+                else:
+                    run = paper.sample(r["strategy_id"], r["version"], json.loads(r["config"]))
+                samples[r["id"]] = [mark(m) for m in run["equity"]]
         frequency = int(minutes) * 60
-        start = paper.tape.opening - days * DAY
+        start = (
+            max(paper.tape.opening, end - days * DAY) if paper.bounded_replay else end - days * DAY
+        )
         returns = {
             key: {ts: r for ts, r in aggregate(values, frequency).items() if ts > start}
             for key, values in samples.items()
@@ -902,7 +948,7 @@ def experience_router(paper: ExperienceDesk) -> APIRouter:
             "simulated": True,
             "pairs": pairs,
             "start": start,
-            "end": paper.tape.opening,
+            "end": end,
             "method": method,
             "window": window,
         }
@@ -968,7 +1014,11 @@ def experience_router(paper: ExperienceDesk) -> APIRouter:
             book = read_book(db, 0)
             assert book.session is not None
             key = book.session["id"]
-            strategies = [instance_view(r) for r in instance_rows(db) if not r["released"]]
+            strategies = [
+                instance_view(r)
+                for r in instance_rows(db)
+                if not r["released"] or (paper.bounded_replay and r["session_id"] == key)
+            ]
             marks = db.execute(
                 """SELECT ts, CAST(json_extract(body, '$.equity') AS REAL) equity
                    FROM paper_account_marks WHERE session_id=? ORDER BY ts DESC LIMIT 288""",
@@ -1347,6 +1397,8 @@ def experience_router(paper: ExperienceDesk) -> APIRouter:
         with request.app.state.desk.lock, paper.store.open(write=True) as db:
             row = current_session(db)
             assert row is not None
+            if paper.bounded_replay and row["status"] == "completed":
+                raise DeskError(409, "rehearsal_completed")
             db.execute("UPDATE paper_sessions SET status='paused' WHERE id=?", (row["id"],))
             suggestion = estimate_cut(db, read_book(db, 0), kind, percent, target)
             return {"simulated": True, "suggestion": suggestion}
