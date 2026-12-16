@@ -88,6 +88,18 @@ def test_timeline_is_bounded_isolated_and_reproducible(tmp_path: Path, monkeypat
         assert inherited["fills"] == 0
         assert inherited["instances"][0]["config"] == activated["config"]
         assert client.get(root + "/experience/market").json()["state"] == "completed"
+        restarted = client.post(root + "/rewind?autoplay=true", json={}).raise_for_status().json()
+        restarted_root = "/timeline/runs/" + restarted["key"]
+        paused = (
+            client.post(restarted_root + "/control", json={"action": "pause"})
+            .raise_for_status()
+            .json()
+        )
+        assert paused["state"] == "paused" and paused["speed"] == 1
+        for action, expected in (("play", "playing"), ("pause", "paused")):
+            response = client.post(restarted_root + "/control", json={"action": action})
+            assert response.raise_for_status().json()["state"] == expected
+        assert client.get(root + "/experience/market").json()["state"] == "completed"
         assert client.get("/experience/market").json() == before
 
 

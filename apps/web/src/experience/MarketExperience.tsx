@@ -15,7 +15,7 @@ import { ActionError, Confirm, Panel } from "../components/DeskUI";
 import { MarketCanvas } from "./MarketCanvas";
 import { StrategyBook } from "./Book";
 import { GuardianBook } from "./GuardianBook";
-import { cash, experience, useFrame, type Page } from "./api";
+import { cash, experience, useFrame, type Frame, type Page } from "./api";
 import { MarketTimeline, openMarketClock } from "./MarketTimeline";
 import "./experience.css";
 const pages: Page[] = [
@@ -43,20 +43,50 @@ function Transport({
       speed?: number;
     }) =>
       rehearsal
-        ? request(`/timeline/runs/${encodeURIComponent(rehearsal)}/control`, {
-            action,
-            speed: speed ?? 1,
-          })
+        ? request<Pick<Frame, "state" | "as_of" | "speed">>(
+            `/timeline/runs/${encodeURIComponent(rehearsal)}/control`,
+            {
+              action,
+              speed: speed ?? 1,
+            },
+          )
         : experience.control(
             action === "step" || action === "fast" ? "pause" : action,
             speed,
           ),
-    onSuccess: () => q.invalidateQueries({ queryKey: ["experience", "frame"] }),
+    onSuccess: (result) => {
+      if (
+        rehearsal &&
+        result &&
+        typeof result === "object" &&
+        "state" in result
+      ) {
+        const state = result as Pick<Frame, "state" | "as_of" | "speed">;
+        q.setQueryData<Frame>(
+          ["experience", "frame"],
+          (previous) =>
+            previous && {
+              ...previous,
+              state: state.state,
+              speed: state.speed,
+            },
+        );
+      }
+      return q.invalidateQueries({ queryKey: ["experience", "frame"] });
+    },
+    onError: () => q.invalidateQueries({ queryKey: ["experience", "frame"] }),
   });
   const rewind = useMutation({
-    mutationFn: ({ at }: { at?: number; review?: boolean }) =>
+    mutationFn: ({
+      at,
+      autoplay,
+    }: {
+      at?: number;
+      review?: boolean;
+      autoplay?: boolean;
+    }) =>
       request<{ key: string }>(
-        `/timeline/runs/${encodeURIComponent(rehearsal ?? "")}/rewind${at ? `?at=${at}` : ""}`,
+        `/timeline/runs/${encodeURIComponent(rehearsal ?? "")}/rewind${at ? `?at=${at}` : autoplay ? "?autoplay=true" : ""}`,
         {},
       ),
     onSuccess: ({ key }, { review }) =>
@@ -90,14 +120,24 @@ function Transport({
             </label>
           )}
           <button
-            disabled={controls.isPending || f.state === "completed"}
-            onClick={() =>
-              controls.mutate({
-                action: f.state === "playing" ? "pause" : "play",
-              })
+            disabled={
+              controls.isPending ||
+              rewind.isPending ||
+              (f.state === "completed" && !rehearsal)
             }
+            onClick={() => {
+              if (f.state === "completed") rewind.mutate({ autoplay: true });
+              else
+                controls.mutate({
+                  action: f.state === "playing" ? "pause" : "play",
+                });
+            }}
           >
-            {f.state === "playing" ? "Pause" : "Play"}
+            {f.state === "playing"
+              ? "Pause"
+              : f.state === "completed"
+                ? "Play again"
+                : "Play"}
           </button>
           <select
             aria-label="Playback speed"

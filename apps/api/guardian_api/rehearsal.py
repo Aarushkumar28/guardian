@@ -287,6 +287,7 @@ class Rehearsals:
         *,
         fast: bool,
         stop_at: int | None = None,
+        autoplay: bool = False,
     ) -> dict[str, Any]:
         key = uuid4().hex
         desk = RehearsalDesk(self.live.market, Path(self.directory.name) / f"{key}.db", tape)
@@ -381,10 +382,17 @@ class Rehearsals:
                             else row["speed"],
                         ),
                     )
-            return {"simulated": True}
+                fresh = current_session(db)
+                assert fresh is not None
+                return {
+                    "simulated": True,
+                    "state": fresh["status"],
+                    "as_of": fresh["cursor"],
+                    "speed": fresh["speed"],
+                }
 
         @app.post("/rewind")
-        def rewind(at: int | None = None) -> dict[str, Any]:
+        def rewind(at: int | None = None, autoplay: bool = False) -> dict[str, Any]:
             if at is not None and (at % STEP or not tape.opening < at <= tape.end):
                 raise DeskError(422, "invalid_paper_range")
             return self.start(
@@ -395,11 +403,15 @@ class Rehearsals:
                 risk_desk,
                 fast=at is not None,
                 stop_at=at,
+                autoplay=autoplay,
             )
 
-        if fast:
+        if fast or autoplay:
             with desk.store.open(write=True) as db:
-                db.execute("UPDATE paper_sessions SET status='playing',speed=60")
+                db.execute(
+                    "UPDATE paper_sessions SET status='playing',speed=?",
+                    (60 if fast else 1,),
+                )
         with self.lock:
             if len(self.runs) >= 8:
                 raise DeskError(409, "rehearsal_capacity")

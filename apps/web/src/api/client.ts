@@ -197,6 +197,10 @@ export function errorText(error: unknown): string {
       "This session has ended. The retained position remains marked at the final observation.",
     paper_market_gap:
       "A required historical candle is missing. No positions or fills were changed.",
+    rehearsal_not_found:
+      "This replay session expired. Return to your workspace and start it again.",
+    rehearsal_completed:
+      "This replay has ended. Choose Play again to restart from the beginning.",
     stale_paper_cursor:
       "The market session has advanced. Refresh its current observation and try again.",
     stale_paper_session:
